@@ -339,6 +339,10 @@ test.describe("the room on screen: the check's note, the setup guide, the iPhone
     const turn = page.locator("#bleed-turn");
     await expect(turn).toHaveText("Escucha", { timeout: 8000 });
     await expect(turn).toHaveText("Tu turno", { timeout: 8000 });
+    // Folded from the start; "?" opens it, ✕ folds it again
+    await expect(note).toHaveClass(/is-compact/);
+    await page.locator("#btn-bleed-more").click();
+    await expect(page.locator("#bleed-text")).toBeVisible();
     await page.locator("#btn-bleed-close").click();
     await expect(note).toHaveClass(/is-compact/);
     await expect(page.locator("#bleed-text")).toBeHidden();
@@ -370,6 +374,32 @@ test.describe("the room on screen: the check's note, the setup guide, the iPhone
     await expect(guide).toContainText("No cantes por encima del ruido");
   });
 
+  // Wrong (the live app, 2026-12-25): the open card stood over the clock, the steps and the picture of a first take until ✕
+  test("on a phone the first take in turns keeps its clock in view: a chip with whose turn it is, and what turns are is said once", async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 839 });
+    await page.addInitScript(() => {
+      sessionStorage.setItem("vt_debug", "1");
+      window.__said = [];
+      document.addEventListener("DOMContentLoaded", () => {
+        const t = document.getElementById("toast");
+        new MutationObserver(() => t.textContent && window.__said.push(t.textContent)).observe(t, { childList: true });
+      });
+    });
+    await startWith(page, "s2-solfege-chords", { bleedDb: BLEED_DBFS, cents: 0, sing: false });
+    await expect(page.locator("#bleed-turn")).toHaveText("Tu turno", { timeout: 8000 });
+    await expect(page.locator("#bleed-text")).toBeHidden();
+    const at = await page.evaluate(() => {
+      const [n, clock] = ["bleed-note", "timer-display"].map((id) => document.getElementById(id).getBoundingClientRect());
+      return { height: n.height, clock: clock.height, clear: n.top >= clock.bottom || n.bottom <= clock.top || n.left >= clock.right || n.right <= clock.left };
+    });
+    expect(at.clock, "control: the clock is on the stage").toBeGreaterThan(0);
+    expect(at.clear, `the note over the clock ${JSON.stringify(at)}`).toBe(true);
+    expect(at.height, "a chip, not a card").toBeLessThan(80);
+    await page.waitForTimeout(4000);
+    const said = await page.evaluate(() => window.__said);
+    expect(said.filter((t) => /Por turnos/.test(t)), JSON.stringify(said)).toHaveLength(1);
+  });
+
   test("Comprobar de nuevo checks the room again: earphones plugged in, the loop plays along", async ({ page }) => {
     await startWith(page, "s2-solfege-chords", { bleedDb: BLEED_DBFS, cents: 0, sing: false });
     await expect(page.locator("#bleed-note")).toHaveAttribute("data-kind", "bleed");
@@ -378,6 +408,7 @@ test.describe("the room on screen: the check's note, the setup guide, the iPhone
       window.VTPiano.master.disconnect();
       window.__mic.tapTimer && clearInterval(window.__mic.tapTimer);
     });
+    await page.locator("#btn-bleed-more").click();
     await page.locator("#btn-bleed-retry").click();
     await page.waitForFunction(() => window.VTNoiseGuard.bleed.status === "clear" && window.VTPiano.loopActive, null, { timeout: 15000 });
     expect(await page.evaluate(() => window.VTPiano.turns)).toBe(false);

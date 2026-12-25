@@ -3267,3 +3267,20 @@ Branch `claude/project-thread-opu9si`, from main `31c59541`. Full record: [docs/
 | Red team | Done: hostile input order and state races (400 random visits), accessibility of focus, calibration arithmetic, privacy (no request leaves the machine). Not done as separate passes: a fresh reviewer, WebKit by hand. |
 | Aesthetic passes | The focus ring on a dialog was measured, not judged by eye in every theme. The other three passes were not done: no layout, colour or copy changed. |
 | Not verified | Safari and Firefox here (CI runs WebKit), real phones, sign-in and payment, real voices. |
+
+## 2026-12-25 — Using the live app by hand: covered clocks, a question off the screen, a blank error page
+
+Branch `claude/project-thread-opu9si`, on top of the row above. Full record: [docs/80](80-UX-WALKTHROUGH.md). Not deployed.
+
+| Field | Entry |
+| --- | --- |
+| Screen / mode | Every looped exercise in turns; every pictured exercise after Stop; lanes on a 360 x 640 phone; layout menu; Historial; account dialog; the old-address card; unknown addresses. |
+| Evidence | Live site at main `31c59541`, three screen sizes, a real tenor's recording as the microphone, a picture of all 60 exercises running. |
+| Actual / expected, root cause | docs/80 section 2, one row per cause. |
+| Rejected routes | Bringing the answers up over the review after Stop (the review is what they are answered from, and tests hold it whole). `Cache-Control: no-transform` against the injected analytics script (it also turns off compression at the edge). Naming notes inside `updatePitchStatsLabel` (a legacy function over the complexity ceiling: the names are changed before they reach it). |
+| Trade-offs | docs/80 section 3. |
+| Tests | `tests/ux-walkthrough.spec.js`, `tests/node/ux-walkthrough.test.mjs`, one more in `noise-bleed.spec.js`; MV7, the readout tests and the production package test extended. |
+| Negative controls | WALK1 to WALK12 (`qa/mutants/walkthrough.mjs`, a CI set of its own), OP60. |
+| Red team | Hostile input (damaged and refused storage), state and races (reload, Back, two tabs, offline, lost microphone; random visits, docs/79 round 3), keyboard and occlusion. Not done as separate passes: numbers, a fresh reviewer. |
+| Aesthetic passes | Looked at: desktop, phone, small phone, both languages. High zoom only as 200 % text on one exercise. |
+| Not verified | Real phones, Safari by hand, everything after Google sign-in, payment. |

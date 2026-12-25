@@ -76,14 +76,18 @@ the same moments are fair.
 
 ## 4. Rounds
 
-**Predictions so far:** 11 resolved; 61 % said on average, 64 % came true; Brier 0.227 against 0.25 for always saying
+**Predictions so far:** 15 resolved; 59 % said on average, 60 % came true; Brier 0.205 against 0.25 for always saying
 50 %. The odds on the app were good (0.062); on the pitch detector they were worse than guessing (0.334), too sure of
-the December numbers. Eleven is far too few to judge calibration; it needs some fifty. `node qa/eval/predictions.mjs`.
+the December numbers. Fifteen is far too few to judge calibration; it needs some fifty. `node qa/eval/predictions.mjs`.
 
 | Round | Visits | Alarmed | Of them the app's | Distinct app defects | Explorer's own mistakes |
 | --- | --- | --- | --- | --- | --- |
 | 1 (main `31c59541`) | 200, 6,023 actions | 95 | 67 | 3 | 3 kinds, all fixed |
 | 2 (round 1's fixes in) | 200, 8,000 actions | 1 | 1 | 3 (one from repeating round 1's failing seeds, one by hand) | 0 |
+| 3 (rounds 1 and 2 fixed, and the fixes of docs/80) | 200, 8,000 actions | 0 | 0 | 0 by random; 15 by hand the same day, on the live site ([80](80-UX-WALKTHROUGH.md)) | 0 |
+
+Round 3 is the plainest measure of what the explorer cannot do: it found nothing in the version whose screens were full of
+things a person sees at once. Section 6 said so; docs/80 shows how much.
 
 Fixed in round 1:
 
@@ -118,7 +122,7 @@ Each has a test that fails without the fix (`tests/explorer-round1.spec.js`) and
 | Calibrated confidence, held-out numbers, ablations, noise and room sweeps, intervals by singer | Done |
 | Regression gates that are themselves tested | Done (mutation sets, positive controls) |
 
-Areas taken by hand in turn: (1) keyboard and screen reader through one whole exercise, (2) a week of practice with the
+Areas taken by hand in turn, the first done in round 3: (1) keyboard and screen reader through one whole exercise, (2) a week of practice with the
 clock moved, (3) two tabs at once, (4) the voice finder and pitch check with difficult voices, (5) the largest text
 size and 200 % zoom, (6) a slow phone and a poor connection.
 

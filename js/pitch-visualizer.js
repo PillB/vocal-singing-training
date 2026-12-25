@@ -75,6 +75,14 @@
     return `${display} ${sol}`;
   }
 
+  /** A note's name in the page's language: "Do♯4" in Spanish, "C#4" in English; anything that is not a note as it came. */
+  function noteNameIn(name, es) {
+    const m = es && /^([A-G][#b]?)(-?\d+)$/.exec(String(name || "").split(" ")[0]);
+    if (!m) return name;
+    const sol = noteNameToDual(m[1]).split(" ")[1];
+    return sol ? sol + m[2] : name;
+  }
+
   /** Fit label into max width: shrink font, then truncate with … */
   function fitCanvasLabel(ctx, text, maxW, preferFont) {
     let font = preferFont;
@@ -2566,6 +2574,7 @@
     midiToSolfege,
     midiToDualLabel,
     noteNameToDual,
+    noteNameIn,
     detectPitch,
     clarity
   };

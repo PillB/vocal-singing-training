@@ -216,6 +216,8 @@
    */
   const TOAST_KEEP_OUT =
     '[role="alert"], a[href], button, input:not([type="hidden"]), select, textarea, summary, audio[controls], video[controls], [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+  /** What an open dialog says: also kept in sight while there is somewhere else to stand ("Entra o crea tu cuenta" lay on the line it was about). */
+  const DIALOG_TEXT = '[role="dialog"] :is(h1, h2, h3, p, li)';
   /** Sampling step (px) for what is on top: smaller than the smallest target the page has (24 px). */
   const TOAST_PROBE_STEP = 8;
 
@@ -272,9 +274,9 @@
    * of the page took 23 ms a placement on the home view at 1280 px (a page of
    * 208 controls), and a toast is placed again on every animationend.
    */
-  function toastKeepOut(el, box) {
+  function toastKeepOut(el, box, what = TOAST_KEEP_OUT) {
     const boxes = [];
-    for (const k of document.querySelectorAll(TOAST_KEEP_OUT)) {
+    for (const k of document.querySelectorAll(what)) {
       if (el.contains(k) || k.disabled) continue;
       const r = k.getBoundingClientRect();
       if (r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= innerHeight) continue;
@@ -308,17 +310,26 @@
   function keepToastClear(el) {
     const box = settledToastBox(el);
     const boxes = toastKeepOut(el, box);
-    if (!boxes.some((b) => boxesMeet(box, b))) return;
+    const words = toastKeepOut(el, box, DIALOG_TEXT);
+    // A dialog that fills the screen leaves no band clear of its words: then only its controls count
+    if (words.length && moveToClearBand(el, box, [...boxes, ...words])) return;
+    if (moveToClearBand(el, box, boxes)) return;
+    // Nowhere clear: announced (role="status"), not drawn over what the learner needs. It keeps the place
+    // placeUnderRow just gave it (moveToClearBand writes `top` only where it finds a clear band).
+    el.classList.add("toast-quiet");
+  }
+
+  /** Stand the toast in the first band from `box` down that meets none of `boxes`; false when there is none. */
+  function moveToClearBand(el, box, boxes) {
+    if (!boxes.some((b) => boxesMeet(box, b))) return true;
     const h = box.bottom - box.top;
     for (let top = Math.ceil(box.top); top + h <= innerHeight - 4; top += 4) {
       const at = { left: box.left, right: box.right, top, bottom: top + h };
       if (boxes.some((b) => boxesMeet(at, b))) continue;
       el.style.top = `${top}px`;
-      return;
+      return true;
     }
-    // Nowhere clear: announced (role="status"), not drawn over what the learner needs. It keeps the place
-    // placeUnderRow just gave it (the loop above writes `top` only where it finds a clear band).
-    el.classList.add("toast-quiet");
+    return false;
   }
 
   /** Just under the row (or under the header when no row is on screen): the whole message, wrapped as long as it needs. */
@@ -1195,12 +1206,35 @@
    * @returns {boolean} True when something was given up, so the stage must be fitted again.
    */
   function applyStageRelief(stage) {
-    if (!stopUnderPage(stage)) return false;
+    if (!stopUnderPage(stage)) return relieveLanes(stage);
     if (cueOnStage()) {
       stage.setAttribute("data-relief", "cue");
       return true;
     }
     return relieveLessonStrip(stage);
+  }
+
+  /** Under this many px between the rails the lanes are a stripe: two notes apart look like one. */
+  const LANES_READABLE = 120;
+
+  /** During a take, true when the note lanes show less than LANES_READABLE between the coach strip and the bottom rail. */
+  function lanesSqueezed(stage) {
+    // Zoomed in, a reader chose the part they see: nothing is taken from it (restScreen)
+    if ((window.visualViewport?.scale || 1) > 1.01) return false;
+    const stop = document.getElementById("btn-practice-stop");
+    const lanes = document.getElementById("pitch-block");
+    const rail = document.getElementById("hud-bottom-rail");
+    if (!stop || stop.hidden || !rail || !lanes || lanes.hidden || !stage.contains(lanes)) return false;
+    const top = lanes.getBoundingClientRect().top;
+    const seen = rail.getBoundingClientRect().top - top;
+    return lanes.getClientRects().length > 0 && seen < LANES_READABLE;
+  }
+
+  /** Detener is on the page but the lanes are squeezed: the fixed sentence, read before Empezar, gives them its lines. */
+  function relieveLanes(stage) {
+    if (!cueOnStage() || !lanesSqueezed(stage)) return false;
+    stage.setAttribute("data-relief", "cue");
+    return true;
   }
 
   /** The least a class lesson's strip keeps when it gives way: its title, step chips and a line of its cue. */
@@ -1246,7 +1280,7 @@
   function reliefDueMidTake() {
     const stage = document.getElementById("highway-stage");
     if (!stage || stage.hasAttribute("data-relief") || !(cueOnStage() || lessonStrip())) return false;
-    return stopUnderPage(stage);
+    return stopUnderPage(stage) || (cueOnStage() && lanesSqueezed(stage));
   }
 
   function fitHighwayToViewport() {
@@ -3647,7 +3681,9 @@
     VTPiano.stopAll();
     // Another loop, another level and register: its first Start checks the room again
     bleedGuard()?.reset("exercise");
-    state.bleedNoteClosed = false;
+    // Folded from the start: open, it stood over the clock, the steps and the picture of a first take until ✕
+    state.bleedNoteClosed = true;
+    state.bleedSaid = false;
     resetSessionPractice();
     renderExerciseAfresh();
     setView("exercise");
@@ -3907,6 +3943,17 @@
     paintSpaceGuide();
     iosHearStep("");
     keepOpenLength();
+    paintIdleReadout();
+  }
+
+  /** The readout before any voice, its reference note named in the page's language (renderExercise writes it in letters). */
+  function paintIdleReadout() {
+    const profile = getProfile(state.exercise);
+    if (!profile?.showPitch) return;
+    const ref = effectiveNoteName(profile.refPitch || state.exercise.audio?.refPitch);
+    updatePitchStatsLabel(
+      namedInPage({ targetName: ref || "C3", voiceName: "—", accuracyCents: 0, precisionCents: 0, nearest: !!profile.freeRange })
+    );
   }
 
   /**
@@ -4778,6 +4825,11 @@
   }
 
   function progressionToast(loop, opts) {
+    // The room's note is folded to whose turn it is: the first loop in turns of an exercise says what turns are
+    if (loop && window.VTPiano?.turns && !state.bleedSaid) {
+      state.bleedSaid = true;
+      return tt("noise.turnsShort");
+    }
     const sec = String(opts.sustainSec);
     if (opts.oneNote) return tt(loop ? "toast.loopOneNote" : "toast.playOneNote", { sec });
     if (opts.sustain) return tt(loop ? "toast.loopSustain" : "toast.playSustain", { sec });
@@ -5078,7 +5130,7 @@
     if (!canvas) return null;
     if (!state.pitchViz) {
       state.pitchViz = new VTPitchVisualizer(canvas);
-      state.pitchViz.onStats = updatePitchStatsLabel;
+      state.pitchViz.onStats = (stats) => updatePitchStatsLabel(namedInPage(stats));
     }
     if (!state.pitchGame) {
       state.pitchGame = new VTPitchGame();
@@ -6616,6 +6668,26 @@
     // When the time is up the answers come first: the stage fills the screen,
     // so keeping the whole review in view left them below the fold.
     if (opts.reveal !== false) revealRating(!!opts.cardFirst || !!opts.end);
+    syncRateJump();
+  }
+
+  /**
+   * After Stop a picture's review keeps the screen, and the question it is there to answer waited below the fold with
+   * nothing pointing at it: "¿Cómo te fue? ↓" shows while the answers are under the screen (css .rate-jump also asks
+   * for a review, an open card and no answer yet). Read once scrolling has rested.
+   */
+  function syncRateJump() {
+    clearTimeout(syncRateJump._t);
+    syncRateJump._t = setTimeout(() => {
+      const row = $("#rate .rate-row")?.getBoundingClientRect();
+      $("#btn-rate-jump")?.classList.toggle("is-due", !!row && row.height > 0 && row.bottom > window.innerHeight);
+    }, 200);
+  }
+
+  function bindRateJump() {
+    window.addEventListener("scroll", syncRateJump, { passive: true });
+    window.addEventListener("resize", syncRateJump);
+    $("#btn-rate-jump")?.addEventListener("click", () => openMetricsPanel(true, { focus: true, cardFirst: true }));
   }
 
   /* —— Rating: one tap after a take —— */
@@ -6648,7 +6720,8 @@
     const message = shortTakeHint();
     const note = $("#rate-note");
     if (note) note.textContent = message;
-    toast(message);
+    // Said once: where the card is open its own line says it, and a toast with the same words lay on the question
+    if (!note?.getClientRects().length) toast(message);
     return false;
   }
 
@@ -7002,6 +7075,13 @@
       area.innerHTML = "";
     });
     if (!state.metricsOpen) openMetricsPanel(true, { reveal: false });
+  }
+
+  /** The readout's figures with their notes named as the page names them: Do4 in Spanish, C4 in English. */
+  function namedInPage(stats) {
+    if (!stats || document.documentElement.lang === "en") return stats;
+    const name = (n) => VTPitchUtils.noteNameIn(n, true);
+    return { ...stats, targetName: name(stats.targetName), voiceName: name(stats.voiceName) };
   }
 
   function updatePitchStatsLabel(stats) {
@@ -9331,6 +9411,7 @@
     // Enter in a field must not submit (and reload) the page. This was an
     // inline onsubmit, which the Content Security Policy does not run.
     $("#metrics-form")?.addEventListener("submit", (e) => e.preventDefault());
+    bindRateJump();
     $("#btn-toggle-metrics")?.addEventListener("click", () => {
       openMetricsPanel(!state.metricsOpen);
     });

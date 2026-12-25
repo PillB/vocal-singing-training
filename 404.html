@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Served for any address that does not exist (qa/build-cloudflare-site.mjs). It can answer at any depth
+         (/a/b/c), so every link starts at the root and nothing is loaded from a relative path. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-jup4jIH0JhrgZhTaTnfk0rGi+ceKUBbGwEpXI/1l8is=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://api.arialto.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <title>Página no encontrada · Page not found · Arialto</title>
+    <style>
+      body { margin: 0; padding: 3rem 1.25rem; font: 1rem/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; background: #0c1118; color: #e8edf3; }
+      main { max-width: 32rem; margin: 0 auto; }
+      h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 0.5rem; }
+      h2 { font-size: 1.15rem; margin: 2.25rem 0 0.35rem; }
+      p { margin: 0 0 1rem; }
+      a { color: #8cc8f5; }
+      a.go { display: inline-block; padding: 0.75rem 1.25rem; border-radius: 999px; background: #6eb4e8; color: #0c1118; font-weight: 700; text-decoration: none; }
+      a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Esta página no existe</h1>
+      <p>El enlace puede estar mal escrito o ser antiguo. Tu práctica guardada no se ha tocado.</p>
+      <p><a class="go" href="/">Ir a practicar</a></p>
+      <p><a href="/guide">Leer la guía</a></p>
+      <div lang="en">
+        <h2>This page doesn’t exist</h2>
+        <p>The link may be mistyped or old. Your saved practice is untouched.</p>
+        <p><a href="/?lang=en">Go to practice</a> · <a href="/guide?lang=en">Read the guide</a></p>
+      </div>
+    </main>
+  </body>
+</html>

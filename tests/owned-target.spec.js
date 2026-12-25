@@ -199,8 +199,8 @@ test.describe("modes that own their target", () => {
     await playVoice(page, "trill");
     await page.waitForFunction(() => (window.VTApp.getState().modeInstance.state.i || 0) >= 3, null, { timeout: 15_000 });
     const atD4 = await readoutWhile(page, "D4");
-    expect(atD4, "the readout's target while the step is D4").toContain("D4");
-    expect(atD4, "not a note of the default progression").not.toContain("E4");
+    expect(atD4, "the readout's target while the step is D4, in the page's Spanish").toContain("Re4");
+    expect(atD4, "not a note of the default progression").not.toContain("Mi4");
     expect((await highway(page)).chordLanes).toEqual([]);
     await stopVoice(page);
     await page.locator("#btn-practice-stop").click();
@@ -242,8 +242,8 @@ test.describe("modes that own their target", () => {
     expect((await played(page)).filter((n) => n === "C4"), "C4, once").toHaveLength(1);
     await page.waitForFunction(() => (window.VTApp.getState().modeInstance.state.i || 0) >= 3, null, { timeout: 15_000 });
     const atD4 = await readoutWhile(page, "D4");
-    expect(atD4, "the readout's target while the step is D4").toContain("D4");
-    expect(atD4, "not a note of the default progression").not.toContain("E4");
+    expect(atD4, "the readout's target while the step is D4, in the page's Spanish").toContain("Re4");
+    expect(atD4, "not a note of the default progression").not.toContain("Mi4");
     await stopVoice(page);
     await page.locator("#btn-practice-stop").click();
   });
@@ -273,7 +273,7 @@ test.describe("modes that own their target", () => {
     // The app plays nothing with Auto piano off, so the mode cues its note
     expect(await played(page)).toEqual(["E4"]);
     expect(await page.locator("#mode-hud [data-note]").textContent()).toBe("E4");
-    await expect(page.locator("#pitch-stats")).toContainText("Objetivo E4");
+    await expect(page.locator("#pitch-stats")).toContainText("Objetivo Mi4");
     // The row of stones is labelled with the root it is sung at now (C4)
     expect(await page.evaluate(() => window.VTApp.getState().modeInstance.state.rows.at(-1).rootName)).toBe("Do4");
     await page.locator("#btn-practice-stop").click();
@@ -421,14 +421,14 @@ test.describe("modes that own their target", () => {
     await expect(stats).not.toContainText("D3");
     // Once the take starts, the mode's own note is the target
     await page.locator("#btn-practice-start").click();
-    await expect(stats).toContainText("Objetivo C3", { timeout: 6000 });
+    await expect(stats).toContainText("Objetivo Do3", { timeout: 6000 });
     await page.locator("#btn-practice-stop").click();
     // A siren has no note to hit: the readout names the nearest note once you
     // sing, and nothing before
     await page.evaluate(() => window.VTApp.openExercise("s5-sirens"));
     await expect(stats).toContainText("Nota —");
     await expect(stats).not.toContainText("Objetivo");
-    await expect(stats).not.toContainText("G2");
+    await expect(stats).not.toContainText("Sol2");
   });
 
   test("a siren names no note until it hears one, also after an octave change mid-take", async ({ page }) => {
@@ -441,15 +441,15 @@ test.describe("modes that own their target", () => {
     // Nothing sung yet: the siren's G2 reference is not a note anybody is on
     await page.waitForTimeout(800);
     await expect(stats).toContainText("Nota —");
-    await expect(stats).not.toContainText("G2");
+    await expect(stats).not.toContainText("Sol2");
     // The octave buttons move the reference (G3), not what the readout names
     await page.locator("#btn-oct-up").click();
     await page.waitForTimeout(800);
     await expect(stats).toContainText("Nota —");
-    await expect(stats).not.toContainText(/G2|G3/);
+    await expect(stats).not.toContainText(/Sol2|Sol3/);
     // Once a voice is heard, the readout names the note it is on
     await playVoice(page, "siren");
-    await expect(stats).toContainText(/Nota [A-G]#?\d/, { timeout: 6000 });
+    await expect(stats).toContainText(/Nota (Do|Re|Mi|Fa|Sol|La|Si)♯?\d/, { timeout: 6000 });
     await stopVoice(page);
     await page.locator("#btn-practice-stop").click();
   });

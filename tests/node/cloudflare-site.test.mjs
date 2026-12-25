@@ -33,6 +33,7 @@ function fixture(edit = () => {}) {
   put("manifest.webmanifest", JSON.stringify({ icons: [{ src: "icons/icon-192.png" }] }));
   put("icons/icon-192.png", ICON_BYTES);
   put("icons/apple-touch-icon.png", ICON_BYTES);
+  put("404.html", "<!doctype html><html><body>no such page</body></html>");
   put("workers/private.json", "must not publish tracked server files");
   for (const landing of ["voz", "voice"]) {
     put(`${landing}/index.html`, '<!doctype html><html><body><a href="../">app</a></body></html>');
@@ -134,7 +135,7 @@ test("production package: the commit's files byte for byte, the server it names,
     const result = buildCloudflareSite(f.repo, f.sha, f.output, { mode: "production", site: SITE, api: API });
     assert.equal(result.mode, "production");
     const out = (p) => readFileSync(join(f.output, "public", p));
-    for (const path of [...PAGES, "js/billing-config.js", "js/auth-users.generated.js", "qa/asset-manifest.json", "voz/og.png", "voice/og.png", "icons/icon-192.png"]) {
+    for (const path of [...PAGES, "404.html", "js/billing-config.js", "js/auth-users.generated.js", "qa/asset-manifest.json", "voz/og.png", "voice/og.png", "icons/icon-192.png"]) {
       assert.ok(out(path).equals(committed(f, path)), `${path} is published as committed`);
     }
     assert.ok(!readdirSync(join(f.output, "public")).includes("workers"));
@@ -155,7 +156,7 @@ test("production package: the commit's files byte for byte, the server it names,
     const wrangler = JSON.parse(readFileSync(join(f.output, "wrangler.json")));
     assert.deepEqual(wrangler.routes, [{ pattern: "arialto.com", custom_domain: true }]);
     assert.equal(wrangler.workers_dev, false, "no second public copy at a workers.dev address");
-    assert.equal(wrangler.assets.not_found_handling, "none");
+    assert.equal(wrangler.assets.not_found_handling, "404-page", "an unknown address answers the page, not the browser's blank error");
   } finally { rmSync(f.dir, { recursive: true, force: true }); }
 });
 

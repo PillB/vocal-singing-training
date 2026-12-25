@@ -209,6 +209,14 @@
    * it nothing is known, and the phrase ends.
    */
   const MAX_DROP = 0.4;
+  /**
+   * A held note goes on across a longer gap with no frame at all, up to this
+   * long, when the note on both sides is the same one (extendHold's spread):
+   * the page stalled and the voice was not heard to stop. Only the time heard
+   * counts towards the second (heardSeconds). A stall longer than the second
+   * a held note needs leaves more of it unknown than heard, and ends it.
+   */
+  const MAX_BRIDGE = 1;
 
   function isVoiced(f) {
     return !!f && Number.isFinite(f.t) && Number.isFinite(f.hz) && f.hz > MIN_HZ && f.conf >= MIN_CONF;
@@ -225,7 +233,11 @@
     return dt <= MAX_GAP || (!heardSilence && dt <= MAX_DROP);
   }
 
-  /** The voiced frames as {t, m, p}: p numbers the phrase each belongs to. */
+  /**
+   * The voiced frames as {t, m, p, drop}: p numbers the phrase each belongs
+   * to; drop marks a frame that starts a phrase after a gap with no frame at
+   * all longer than MAX_DROP (a stall), where nothing was heard to stop.
+   */
   function phrases(frames) {
     const out = [];
     let silence = false;
@@ -236,18 +248,18 @@
         continue;
       }
       const last = out[out.length - 1];
-      const p = !last ? 0 : samePhrase(last.t, f.t, silence) ? last.p : last.p + 1;
-      out.push({ t: f.t, m: toMidi(f.hz), p });
+      const same = !last || samePhrase(last.t, f.t, silence);
+      out.push({ t: f.t, m: toMidi(f.hz), p: !last ? 0 : same ? last.p : last.p + 1, drop: !same && !silence });
       silence = false;
     }
     return out;
   }
 
   /**
-   * The frames that carry a sung or spoken pitch, as {t, m, p} (m in MIDI, p
-   * the phrase), smoothed by a 5-frame running median within each phrase,
-   * which takes out the single-frame octave slips the detector makes at a
-   * register break.
+   * The frames that carry a sung or spoken pitch, as {t, m, p, drop} (m in
+   * MIDI, p the phrase, drop as phrases), smoothed by a 5-frame running
+   * median within each phrase, which takes out the single-frame octave slips
+   * the detector makes at a register break.
    */
   function voicedTrack(frames) {
     const raw = phrases(frames);
@@ -256,8 +268,13 @@
       for (let k = Math.max(0, i - 2); k <= Math.min(raw.length - 1, i + 2); k += 1) {
         if (raw[k].p === x.p) near.push(raw[k].m);
       }
-      return { t: x.t, m: median(near), p: x.p };
+      return { t: x.t, m: median(near), p: x.p, drop: x.drop };
     });
+  }
+
+  /** Whether the voice met a stall: a gap with no frame longer than MAX_DROP between two voiced frames. */
+  function stalledVoice(frames) {
+    return phrases(frames).some((x) => x.drop);
   }
 
   /** Two points of a voiced track on one phrase. */
@@ -277,12 +294,22 @@
 
   /* —— Held notes: the lowest and the highest comfortable note —— */
 
-  /** The last frame of a hold that starts at i: same phrase, all within `spread` semitones. */
+  /** Whether a hold goes on from a to b: one phrase, or a stall of up to MAX_BRIDGE between them (b.drop). */
+  function holdGoesOn(a, b) {
+    return joined(a, b) || (b.drop && b.t - a.t <= MAX_BRIDGE);
+  }
+
+  /** Seconds heard in track[i..j]: as voicedSeconds, so a stall bridged by holdGoesOn adds nothing. */
+  function heardSeconds(track, i, j) {
+    return voicedSeconds(track.slice(i, j + 1));
+  }
+
+  /** The last frame of a hold that starts at i: same phrase or across a short stall, all within `spread` semitones. */
   function extendHold(track, i, spread) {
     let lo = track[i].m;
     let hi = lo;
     let j = i;
-    while (j + 1 < track.length && joined(track[j], track[j + 1])) {
+    while (j + 1 < track.length && holdGoesOn(track[j], track[j + 1])) {
       const m = track[j + 1].m;
       if (Math.max(hi, m) - Math.min(lo, m) > spread) break;
       lo = Math.min(lo, m);
@@ -293,9 +320,11 @@
   }
 
   /**
-   * Notes held steady: at least `minSec` (1 s) within `spread` (1.5 ST, which
-   * keeps a ±50-cent vibrato). A slide never counts, nor a passing note.
-   * @returns {{t0:number,t1:number,m:number}[]}
+   * Notes held steady: at least `minSec` (1 s) heard within `spread` (1.5 ST,
+   * which keeps a ±50-cent vibrato). A slide never counts, nor a passing
+   * note. A stall of up to MAX_BRIDGE inside the note does not split it, and
+   * its time is not counted: `sec` is the time heard, t1 − t0 the time spanned.
+   * @returns {{t0:number,t1:number,m:number,sec:number}[]}
    */
   function heldNotes(track, opts) {
     const spread = (opts && opts.spread) || 1.5;
@@ -304,8 +333,9 @@
     let i = 0;
     while (i < track.length) {
       const j = extendHold(track, i, spread);
-      if (track[j].t - track[i].t >= minSec) {
-        out.push({ t0: track[i].t, t1: track[j].t, m: median(track.slice(i, j + 1).map((p) => p.m)) });
+      const sec = heardSeconds(track, i, j);
+      if (sec >= minSec) {
+        out.push({ t0: track[i].t, t1: track[j].t, m: median(track.slice(i, j + 1).map((p) => p.m)), sec });
         i = j + 1;
       } else {
         i += 1;
@@ -1215,6 +1245,7 @@
     voicedSeconds,
     heldNotes,
     heldExtreme,
+    stalledVoice,
     NOISY_DB,
     voiceOverRoom,
     speakingPitch,

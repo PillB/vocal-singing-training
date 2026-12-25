@@ -1,5 +1,27 @@
 # Release ledger — 2026-11-26
 
+## Voice finder: a phone that stalls mid-note keeps its held note — 2026-12-25
+
+Branch `claude/project-thread-dvygs2`, from main `31c59541`. Asked by Pablo on
+2026-12-25 from the open item in docs/issues/nightly-flakes-2026-12.md §30.
+Design record: [docs/66](66-VOICE-TYPE-FINDER.md) section 6 and section 13
+("Slow-phone round"). Not deployed.
+
+| Field | Entry |
+| --- | --- |
+| Screen / mode | "Descubre tu voz", the low and high steps (the held notes). |
+| Evidence | Nightly ledger §30: run 50426688260, a 0.45 s stall in a 1.5 s low note, reproduced 3 of 3 at 450 and 600 ms. Here: with main's rule planted back (VF82), the new browser test's low note, held 2 s with a real 0.8 s main-thread stall in its middle, measures nothing. |
+| Impact | A singer on a slow phone who held the note was told no held note was heard, to stay still on it, and to sing it again. |
+| Actual vs expected | Actual: a stall over 0.4 s ended the note, and two pieces under a second each measured nothing. Expected: a stall shows no stop, so the note goes on; only what was heard counts. |
+| Root cause | `MAX_DROP` (0.4 s) ends the phrase at a longer frame-less gap, and the held note was measured within one phrase by its span. |
+| Fix | `holdGoesOn` carries a held note across a stall of up to `MAX_BRIDGE` (1 s) when it is the same note on both sides; `heardSeconds` counts only the time heard. `stalledVoice` tells a stall from a breath; a held note a stall left unmeasured says the device paused (`heldStalled`) with Repeat first and focused. |
+| Rejected routes | `MAX_DROP` raised (counts unheard time as voice in every step); the line alone (the retake stays). |
+| Failed hypotheses | None. VTY144 as first written (the range check skipped on the stall's first frame only) survived, because the next frame broke the range anyway; rewritten to restart the range after a stall, which the two-notes test kills. |
+| Tests | `tests/node/voice-type.test.mjs` 5 new (bridged with 1.35 s heard of 1.95 s; 0.75 s heard is no note; 0.95 s bridged and 1.2 s not; a breath and a changed note never bridged; the stall check against a breath, no stall, the quiet before the note and malformed frames). `tests/node/voice-room-copy.test.mjs` 1 new. `tests/voice-finder.spec.js` 2 new (a real 0.8 s main-thread stall mid-note measures La2 with Next first; a 1.2 s stall says the device paused with Repeat first and focused, and an empty step asks for the note with Repeat first). |
+| Negative controls | VTY140–VTY146 and VF82–VF84 killed; VF71 and VF73 moved to the new `redoFirst` and killed. |
+| Trade-offs | Two pieces of one note across a stall of up to 1 s count as one held note, though the page did not see whether the voice stopped; a 1.1 s stall still asks for the note again; Repeat now comes first after any held note that measured nothing. |
+| Remaining gate | A real phone's stalls during singing are unmeasured: the 1 s bound is derived, not fitted. Real-device signoff stays open with the finder's other gates (docs/66 §14). |
+
 ## Pitch check: a dropout keeps its time in the vibrato fit — 2026-12-15
 
 Branch `claude/project-thread-ujyu0f` (PR #120), on `eb60b57`. Found by

@@ -68,8 +68,81 @@ test("held notes: a busy page that draws no frame for a moment is not a breath",
   assert.ok(T.voicedSeconds(T.voicedTrack(dropped)) > 2.4, "the voice was not heard to stop, so its seconds count");
   // Wrong: the same 0.27 s heard as silence (frames that carry no pitch) is a breath, and splits the hold in two short ones.
   assert.equal(T.heldExtreme(gap(2.0, 2.27, true), "low"), null, "a breath mid-hold leaves two notes of 0.6 s");
-  // Wrong: no frame for half a second is not known to be voice.
-  assert.equal(T.heldExtreme(gap(1.9, 2.4), "low"), null, "nothing drawn for 0.5 s ends the phrase");
+  // Wrong: half a second with no frame counted as voice. It ends the phrase, and its time is not counted.
+  const stalled = T.voicedSeconds(T.voicedTrack(gap(1.9, 2.4)));
+  assert.ok(stalled < T.voicedSeconds(T.voicedTrack(hold)) - 0.45, `nothing drawn for 0.5 s is not counted as voice (${stalled} s)`);
+});
+
+/*
+ * A phone that stalls in the middle of a held note (docs/issues/nightly-flakes-2026-12.md §30): the page draws no
+ * frame for longer than the 0.4 s a phrase carries on through, though nothing was heard to stop. The note goes on
+ * across a stall of up to a second when it is the same note on both sides, and only the time heard counts towards
+ * the second it needs. Frames at 20 a second, so every time below is a multiple of 0.05 s; the cuts fall between
+ * frames. Expected values are worked out by hand from those times, never from the module.
+ */
+const at20 = (segs) => V.frames({ segs }, { fps: 20 });
+/** The frames with none between `from` and `to` (a stall), or with frames heard as silence there (a breath). */
+const cut = (frames, from, to, breath) => frames.flatMap((f) => (f.t > from && f.t < to ? (breath ? [{ t: f.t, hz: null, conf: 0.1 }] : []) : [f]));
+/** The frames' longest gap with no frame at all, in seconds: the fixture's own check that the stall is there. */
+const longestGap = (frames) => Math.max(...frames.slice(1).map((f, i) => f.t - frames[i].t));
+
+test("held notes: a stall of up to a second inside a held note does not split it, and its time is not counted", () => {
+  // A2 (45) from 0.5 s, frames to 2.45 s, with no frame from 1.2 to 1.8 s: 0.7 s heard before, 0.65 s after.
+  const frames = cut(at20([[0.5, 2.5, 45, 45]]), 1.225, 1.775);
+  assert.ok(Math.abs(longestGap(frames) - 0.6) < 0.01, `control: a 0.6 s stall (${longestGap(frames)})`);
+  const notes = T.heldNotes(T.voicedTrack(frames));
+  assert.equal(notes.length, 1, `one held note across the stall (${JSON.stringify(notes)})`);
+  assert.ok(Math.abs(notes[0].m - 45) < 0.3, `it reads 45 (${notes[0].m})`);
+  // 1.95 s spanned, 0.6 of it not heard: 1.35 s. Wrong: the span (1.95), or the longer piece alone (0.7).
+  assert.ok(Math.abs(notes[0].sec - 1.35) < 0.01, `1.35 s heard (${notes[0].sec})`);
+  assert.ok(Math.abs(notes[0].t1 - notes[0].t0 - 1.95) < 0.01, `1.95 s spanned (${notes[0].t1 - notes[0].t0})`);
+  assert.equal(T.heldExtreme(frames, "low"), notes[0].m, "the step's lowest note is that note");
+});
+
+test("held notes: a stall's time never makes up the second", () => {
+  // A2 from 0.5 s, frames to 1.85 s, none from 0.9 to 1.5 s: 0.4 s heard before, 0.35 s after, 0.75 s in all.
+  // Wrong: the 1.35 s spanned counted as held.
+  const frames = cut(at20([[0.5, 1.9, 45, 45]]), 0.925, 1.475);
+  assert.ok(Math.abs(longestGap(frames) - 0.6) < 0.01, "control: a 0.6 s stall");
+  assert.equal(T.heldExtreme(frames, "low"), null, "0.75 s heard is not a held note");
+});
+
+test("held notes: a stall longer than a second ends the note; one just under it does not", () => {
+  // A2 from 0.5 s, frames to 2.95 s. None from 1.3 to 2.5 s (1.2 s): 0.8 s before and 0.45 s after, each under the
+  // second. Wrong: bridged at any length, 1.25 s heard would read 45.
+  const hold = at20([[0.5, 3.0, 45, 45]]);
+  const long = cut(hold, 1.325, 2.475);
+  assert.ok(Math.abs(longestGap(long) - 1.2) < 0.01, "control: a 1.2 s stall");
+  assert.equal(T.heldExtreme(long, "low"), null, "a 1.2 s stall leaves two pieces under a second");
+  // The pair: none from 1.3 to 2.25 s (0.95 s), 0.8 s before and 0.7 s after.
+  const short = cut(hold, 1.325, 2.225);
+  assert.ok(Math.abs(longestGap(short) - 0.95) < 0.01, "control: a 0.95 s stall");
+  const held = T.heldExtreme(short, "low");
+  assert.ok(held != null && Math.abs(held - 45) < 0.3, `a 0.95 s stall is bridged: 1.5 s heard reads 45 (read ${held})`);
+});
+
+test("held notes: a breath, or another note, on the far side of a gap is never bridged", () => {
+  // The same 0.6 s as the first stall test, heard as silence: a breath, which ends the note (0.7 and 0.65 s).
+  const breath = cut(at20([[0.5, 2.5, 45, 45]]), 1.225, 1.775, true);
+  assert.equal(T.heldExtreme(breath, "low"), null, "a breath mid-note leaves two pieces under a second");
+  // A stall between two notes 3 ST apart: 0.7 s on 45, 0.65 s on 48. Wrong: one "held" note made of the two.
+  const twoNotes = cut(at20([[0.5, 1.25, 45, 45], [1.25, 2.5, 48, 48]]), 1.225, 1.775);
+  assert.equal(T.heldNotes(T.voicedTrack(twoNotes)).length, 0, "two short notes either side of a stall are not one held note");
+});
+
+test("stalled voice: a stall between voiced frames is told apart from a breath and from no stall", () => {
+  const hold = at20([[0.5, 2.5, 45, 45]]);
+  assert.equal(T.stalledVoice(cut(hold, 1.225, 1.775)), true, "0.6 s with no frame mid-note is a stall");
+  assert.equal(T.stalledVoice(hold), false, "a whole note met no stall");
+  assert.equal(T.stalledVoice(cut(hold, 1.225, 1.775, true)), false, "a breath is no stall");
+  assert.equal(T.stalledVoice(cut(hold, 1.225, 1.525)), false, "0.3 s with no frame is within a phrase, so no stall");
+  // A stall in the quiet before the singer starts is no stall of the voice.
+  assert.equal(T.stalledVoice(cut(hold, 0.125, 0.425)), false, "no frame in the quiet before the note");
+  // Malformed frames (none, no time, a time that is not a number) are passed over, and the stall is still found.
+  const junk = [null, { hz: 110, conf: 0.9 }, { t: Number.NaN, hz: 110, conf: 0.9 }];
+  assert.equal(T.stalledVoice(junk), false, "frames with no time have no stall");
+  assert.equal(T.stalledVoice(junk.concat(cut(hold, 1.225, 1.775))), true, "the stall is found past malformed frames");
+  assert.equal(T.stalledVoice(undefined), false, "no frames at all have no stall");
 });
 
 test("fry under the lowest note does not lower it", () => {

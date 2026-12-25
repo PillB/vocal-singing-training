@@ -584,7 +584,7 @@ test.describe("reporting a problem", () => {
 test.describe("the QA site", () => {
   test("says what is live, and draws the charters", async ({ page }) => {
     await boot(page, { url: "/qa/index.html" });
-    await expect(page.locator("h1")).toHaveText(/Probar Estudio Vocal/);
+    await expect(page.locator("h1")).toHaveText(/Probar Arialto/);
     // The facts come from the health route the stub answers.
     await expect(page.locator("#qa-worker")).toHaveText(/responde/);
     await expect(page.locator("#qa-auth")).toHaveText(/Google/);

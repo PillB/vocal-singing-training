@@ -1129,7 +1129,7 @@ test("the week's sentence says days, the singer's range and the total, in either
   const es = page({ days });
   assert.equal(
     es.P.shareText("singing"),
-    "Esta semana practiqué mi voz 2 días (mi meta: 3 a 5). Llevo 3 días de práctica. Entreno con Entrenamiento vocal y de canto: https://example.test/index.html"
+    "Esta semana practiqué mi voz 2 días (mi meta: 3 a 5). Llevo 3 días de práctica. Entreno con Arialto: https://example.test/index.html"
   );
   assert.match(es.P.shareText("vocal"), /^Esta semana practiqué mi voz 2 días .* 3 días de práctica\./);
   const en = page({ days: daysOf(["2026-11-18"]), lang: "en" });
@@ -1138,7 +1138,7 @@ test("the week's sentence says days, the singer's range and the total, in either
   const empty = page({ days: daysOf(["2026-11-02", "2026-11-03"]) });
   assert.equal(
     empty.P.shareText("singing"),
-    "Llevo 2 días de práctica. Entreno con Entrenamiento vocal y de canto: https://example.test/index.html"
+    "Llevo 2 días de práctica. Entreno con Arialto: https://example.test/index.html"
   );
 });
 

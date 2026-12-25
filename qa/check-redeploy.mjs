@@ -30,7 +30,7 @@ const CURRENT = {
   eventsEnabled: true,
   reportsEnabled: true,
   authMethods: { email: false, google: true, googleClientId: "x.apps.googleusercontent.com", trialDays: 7 },
-  siteOrigin: "https://pillb.github.io"
+  siteOrigin: "https://arialto.com"
 };
 
 /** The worker live today: older than the statistics and the reports route. */
@@ -198,11 +198,19 @@ async function main() {
     const refused = await run(s.url, ["--probe", "events", "false"], { VT_PROBE_TRIES: "2" });
     const signing = await run(s.url, ["--probe", "signing", "true"], { VT_PROBE_TRIES: "2" });
     const days = await run(s.url, ["--probe", "trialDays", "7"], { VT_PROBE_TRIES: "2" });
+    const site = await run(s.url, ["--probe", "origin", "https://arialto.com"], { VT_PROBE_TRIES: "2" });
     await s.close();
     expect("the probe passes on the value the deploy aimed for", held.code === 0, held.out);
     expect("the probe refuses the value it did not get", refused.code === 1, refused.out);
     expect("it reads a boolean field", signing.code === 0, signing.out);
     expect("and a number field", days.code === 0, days.out);
+    expect("and the site the worker allows", site.code === 0, site.out);
+    // The worker live before the move still allows the old address: after the
+    // move's deploy that answer must stop the script, not pass it.
+    const was = await stub(OLD);
+    const moved = await run(was.url, ["--probe", "origin", "https://arialto.com"], { VT_PROBE_TRIES: "2" });
+    await was.close();
+    expect("a worker still allowing the old address fails the probe for the new one", moved.code === 1, moved.out);
   }
 
   // 8. The same probe against a worker that is down: never a pass. A deploy

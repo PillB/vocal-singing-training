@@ -620,8 +620,8 @@
     const freq = opts.freq === "WEEKLY" ? "WEEKLY" : "DAILY";
     const min = Number.isFinite(opts.min) && opts.min > 0 ? opts.min : practiceMinutes();
     const summary = isEs
-      ? `Práctica de voz · Estudio Vocal (${min} min)`
-      : `Voice practice · Vocal Studio (${min} min)`;
+      ? `Práctica de voz · Arialto (${min} min)`
+      : `Voice practice · Arialto (${min} min)`;
     const desc = isEs
       ? "Recordatorio amable: abre el estudio y haz una micro-sesión. Sin presión."
       : "Kind reminder: open the studio for a micro-session. No pressure.";
@@ -642,7 +642,7 @@
     const lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//Vocal Studio//Practice//EN",
+      "PRODID:-//Arialto//Practice//EN",
       "CALSCALE:GREGORIAN",
       "METHOD:PUBLISH",
       "BEGIN:VEVENT",

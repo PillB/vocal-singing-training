@@ -22,7 +22,7 @@
 const { test, expect } = require("@playwright/test");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
-const WORKER = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
+const WORKER = "https://api.arialto.com";
 const AT = 1800000000;
 
 const HFIELDS =

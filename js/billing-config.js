@@ -9,8 +9,8 @@
   /** @type {import('./billing.js').BillingConfig} */
   const CONFIG = {
     /** Product brand shown on pricing */
-    productName: "Vocal Studio Pro",
-    productNameEs: "Estudio Vocal Pro",
+    productName: "Arialto Pro",
+    productNameEs: "Arialto Pro",
     /**
      * When true, all Pro features unlock without payment (local QA / demo only).
      * Ships **false**: a public build must never hand out the paid tier.
@@ -51,7 +51,7 @@
      */
     verification: {
       /** Base URL of the entitlements worker, e.g. https://entitlements.example.workers.dev */
-      apiBaseUrl: "https://vocal-studio-entitlements.vocal-studio.workers.dev",
+      apiBaseUrl: "https://api.arialto.com",
       /**
        * Public half of the worker's signing key (ECDSA P-256 / ES256 JWK).
        * Public by design: it only verifies signatures, it cannot make them. The
@@ -83,7 +83,7 @@
     trialRequiresOptIn: true,
     /**
      * Success URL for Stripe Payment Links (Dashboard → after payment):
-     * https://pillb.github.io/vocal-singing-training/?billing=success&plan=pro_monthly&provider=stripe&session_id={CHECKOUT_SESSION_ID}
+     * https://arialto.com/?billing=success&plan=pro_monthly&provider=stripe&session_id={CHECKOUT_SESSION_ID}
      * Stripe docs: append session_id via “Pass the checkout session ID” / URL template.
      * https://docs.stripe.com/payment-links/post-payment
      */

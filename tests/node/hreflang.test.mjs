@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-const SITE = "https://pillb.github.io/vocal-singing-training/";
+const SITE = "https://arialto.com/";
 const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
 /** index.html's <title>: its own text and the English it keeps beside it (data-en). */
 const TITLE = (() => {

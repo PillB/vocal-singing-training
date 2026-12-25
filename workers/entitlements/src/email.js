@@ -28,15 +28,17 @@ export const EMAIL_PROVIDERS = ["resend", "brevo", "mailersend"];
 
 /**
  * Resolve which provider to use and with what credentials.
- * @param {Object} env Worker env bindings.
+ * @param {Object} bindings Worker env bindings.
  * @returns {{provider: string|null, apiKey: string, from: string, fromName: string}} Configuration.
  */
-export function resolveEmailConfig(env) {
-  const declared = String((env && env.EMAIL_PROVIDER) || "").trim().toLowerCase();
+export function resolveEmailConfig(bindings) {
+  // Named env, so the settings scan (test/config.test.mjs) finds every setting read here
+  const env = bindings || {};
+  const declared = String(env.EMAIL_PROVIDER || "").trim().toLowerCase();
   const keys = {
-    resend: (env && env.RESEND_API_KEY) || "",
-    brevo: (env && env.BREVO_API_KEY) || "",
-    mailersend: (env && env.MAILERSEND_API_KEY) || ""
+    resend: env.RESEND_API_KEY || "",
+    brevo: env.BREVO_API_KEY || "",
+    mailersend: env.MAILERSEND_API_KEY || ""
   };
   const provider = EMAIL_PROVIDERS.includes(declared) && keys[declared]
     ? declared
@@ -44,8 +46,8 @@ export function resolveEmailConfig(env) {
   return {
     provider,
     apiKey: provider ? String(keys[provider]) : "",
-    from: String((env && env.EMAIL_FROM) || "").trim(),
-    fromName: String((env && env.EMAIL_FROM_NAME) || "Vocal Studio").trim()
+    from: String(env.EMAIL_FROM || "").trim(),
+    fromName: String(env.EMAIL_FROM_NAME || "Arialto").trim()
   };
 }
 
@@ -70,21 +72,21 @@ export function emailConfigured(env) {
  * @returns {{subject: string, text: string, html: string}} Message bodies.
  */
 export function buildLoginCodeMessage(code, minutes) {
-  const subject = `${code} — Vocal Studio`;
+  const subject = `${code} — Arialto`;
   const text = [
-    `Tu código para entrar a Vocal Studio es: ${code}`,
+    `Tu código para entrar a Arialto es: ${code}`,
     `Vence en ${minutes} minutos. Si no lo pediste, ignora este correo.`,
     "",
-    `Your Vocal Studio sign-in code is: ${code}`,
+    `Your Arialto sign-in code is: ${code}`,
     `It expires in ${minutes} minutes. If you did not request it, ignore this email.`
   ].join("\n");
   const html = [
     '<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a">',
-    "<p>Tu código para entrar a <strong>Vocal Studio</strong>:</p>",
+    "<p>Tu código para entrar a <strong>Arialto</strong>:</p>",
     `<p style="font-size:32px;font-weight:700;letter-spacing:6px;margin:24px 0">${code}</p>`,
     `<p>Vence en ${minutes} minutos. Si no lo pediste, ignora este correo.</p>`,
     '<hr style="border:none;border-top:1px solid #e5e5e5;margin:24px 0">',
-    "<p>Your sign-in code for <strong>Vocal Studio</strong> is above.</p>",
+    "<p>Your sign-in code for <strong>Arialto</strong> is above.</p>",
     `<p>It expires in ${minutes} minutes. If you did not request it, ignore this email.</p>`,
     "</div>"
   ].join("");

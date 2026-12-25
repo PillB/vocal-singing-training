@@ -2,6 +2,17 @@ name = "vocal-studio-entitlements"
 main = "src/index.js"
 compatibility_date = "2025-09-01"
 
+# --- Address (docs/55, "After the move") ---------------------------------
+# The server's own address, one custom domain under the site's domain (deploy-main.mjs refuses any
+# other route). Cloudflare creates its DNS record and certificate; it needs the arialto.com zone in
+# this same account. The workers.dev address stays on: the deploy scripts probe the worker there,
+# at an address that does not depend on DNS, and a rollback to a version from before the move still
+# answers. CORS and the licence audience are SITE_ORIGIN either way.
+routes = [
+  { pattern = "api.arialto.com", custom_domain = true }
+]
+workers_dev = true
+
 # --- KV -----------------------------------------------------------------
 # Create the namespaces first, then paste the ids printed by:
 #   wrangler kv namespace create ENTITLEMENTS
@@ -26,7 +37,7 @@ database_id = "TODO_REPLACE_WITH_D1_DATABASE_ID"
 [vars]
 # Exact origin of the site, used as the token audience and as the only
 # allowed CORS origin. No trailing slash.
-SITE_ORIGIN = "https://pillb.github.io"
+SITE_ORIGIN = "https://arialto.com"
 # Key id advertised in the token header and in /v1/jwks. Bump on rotation.
 LICENSE_KEY_ID = "k1"
 # LICENSE_ID_KEY is a SECRET, not set here. It is the key a new licence id is
@@ -95,7 +106,7 @@ GOOGLE_CLIENT_ID = "636631700114-g30d6j9nu6khf0k0in0ei0jjct4ki6bc.apps.googleuse
 # Empty disables email sign-in rather than silently dropping codes.
 EMAIL_PROVIDER = ""
 EMAIL_FROM = ""
-EMAIL_FROM_NAME = "Vocal Studio"
+EMAIL_FROM_NAME = "Arialto"
 # Anonymous usage events for A/B tests (POST /v1/events, stored in D1). Set to
 # "false" to stop recording at once; the site keeps working either way. A
 # one-off switch-off needs no edit here: `wrangler deploy --var
@@ -121,7 +132,7 @@ LIBRO_PROVIDER_NAME = ""
 LIBRO_PROVIDER_RUC = ""
 LIBRO_PROVIDER_ADDRESS = ""
 # The virtual establishment the Hoja names: the shop's address, not the host's.
-LIBRO_PROVIDER_SITE = "https://pillb.github.io/vocal-singing-training/"
+LIBRO_PROVIDER_SITE = "https://arialto.com/"
 
 # --- Secrets (NEVER put values in this file) ----------------------------
 # Set each one with `wrangler secret put <NAME>`:

@@ -87,18 +87,85 @@ jobs:
             exit 1
           fi
 
-      # The site is the committed tree as it stands: the bundles are built and versioned in the
-      # commit (npm run assets:bump), and .nojekyll already kept the branch build from changing
-      # anything. upload-pages-artifact leaves out .git and .github, which the branch build never
-      # served either.
-      - name: Upload the tested tree
+      # Since the move to the app's own domain (docs/55, "After the move") this address publishes
+      # no app: an app left here would run against a server that only answers the new address. It
+      # serves a page per app page that forwards to the same page there, a 404.html that forwards
+      # any other path, and the bridge page that brings this browser's saved practice across, all
+      # built from the tested commit by qa/build-moved-site.mjs. The new address is read from
+      # js/origin-move.js, so the forwarding and the app can never name different sites.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.tip.outputs.current == 'true'
+        with:
+          node-version-file: .nvmrc
+
+      - name: Build the forwarding site
+        if: steps.tip.outputs.current == 'true'
+        run: node qa/build-moved-site.mjs "$RUNNER_TEMP/moved-site"
+
+      - name: Upload the forwarding site
         if: steps.tip.outputs.current == 'true'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
-          path: .
+          path: ${{ runner.temp }}/moved-site
+
+  # The app on its own domain (docs/55, "After the move"): the tested commit's production package,
+  # byte for byte (qa/build-cloudflare-site.mjs refuses a commit whose pages name another address or
+  # whose policy cannot reach the server). It runs before the Pages job, which `needs` it, so the old
+  # address only starts forwarding once arialto.com serves this commit; without the token it fails
+  # and the old address keeps what it had. The token is only in the deploy step's environment, never
+  # where repository code runs. It is an account token of vocal-studio limited to the one Worker it
+  # deploys: Editor on Worker `arialto-site` (created empty on 2026-12-24, so no token needs the Admin
+  # role that creating a Worker takes), plus Workers Routes Edit and Zone Read on arialto.com for the
+  # custom domain. It cannot change or delete the server, `vocal-studio-entitlements`.
+  site:
+    needs: build
+    if: needs.build.outputs.current == 'true'
+    concurrency:
+      group: arialto-site
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: arialto
+      url: https://arialto.com/
+    steps:
+      # One commit is enough: the package is read from that commit's own objects.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Build the production package of the tested commit
+        env:
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: node qa/build-cloudflare-site.mjs --production --site https://arialto.com --api https://api.arialto.com "$TESTED_SHA" "$RUNNER_TEMP/arialto-site"
+
+      - name: Deploy it to arialto.com
+        working-directory: ${{ runner.temp }}/arialto-site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Set the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (docs/55, After the move), then re-run this workflow. The old address keeps what it had."
+            exit 1
+          fi
+          npx --yes wrangler@4.144.0 deploy --config wrangler.json
+
+      - name: arialto.com serves this commit
+        env:
+          LIVE_RELEASE_WAIT_SECONDS: '300'
+        run: node tests/helpers/live-release.mjs "$RUNNER_TEMP/arialto-site/public" https://arialto.com/
 
   deploy:
-    needs: build
+    needs: [build, site]
     if: needs.build.outputs.current == 'true'
     concurrency:
       group: pages
@@ -126,3 +193,12 @@ jobs:
     uses: ./.github/workflows/live-pages.yml
     with:
       target: pages
+
+  # The app on its own domain, checked the same way once it is live: its bytes and the live spec.
+  verify-site:
+    needs: site
+    permissions:
+      contents: read
+    uses: ./.github/workflows/live-pages.yml
+    with:
+      target: production

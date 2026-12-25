@@ -1,5 +1,5 @@
 /**
- * Live GitHub Pages validation — production URL, not localhost.
+ * Live validation of the app on its own domain (or LIVE_URL, e.g. the Cloudflare preview), not localhost.
  * Skip unless LIVE_URL is set or LIVE_PAGES=1.
  */
 const { test, expect } = require("@playwright/test");
@@ -8,7 +8,7 @@ const { spawnSync } = require("node:child_process");
 const LIVE =
   process.env.LIVE_URL ||
   (process.env.LIVE_PAGES === "1"
-    ? "https://pillb.github.io/vocal-singing-training/"
+    ? "https://arialto.com/"
     : null);
 
 const describeLive = LIVE ? test.describe : test.describe.skip;
@@ -90,7 +90,7 @@ describeLive("Live Pages validation", () => {
       await expect(page.locator("#account-signin")).toBeHidden();
       expect(external).toEqual([]);
     } else {
-      expect(api).toBe("https://vocal-studio-entitlements.vocal-studio.workers.dev");
+      expect(api).toBe("https://api.arialto.com");
       // The worker the live site calls must sign with the key the site verifies with. Moving the site to a worker
       // in another account (2026-12) changed both, and a page left holding the old key turns every licence that
       // worker sends into "not valid", so nobody gets Pro.

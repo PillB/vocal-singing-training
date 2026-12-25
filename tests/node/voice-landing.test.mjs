@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import vm from "node:vm";
 
-const SITE = "https://pillb.github.io/vocal-singing-training/";
+const SITE = "https://arialto.com/";
 const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
 const FINDER_SRC = read("js/voice-finder.js");
 
@@ -159,8 +159,8 @@ test("the finder counts only its two pages as the page (via), and nothing else i
 test("the shared link names the page in the singer's language, next to the app", () => {
   // shareUrl as js/voice-finder.js writes it, run on the two addresses the app is served at
   const fn = /function shareUrl\(\) \{[\s\S]*?\n {2}\}/.exec(FINDER_SRC)[0];
-  const url = (pathname, lang) => vm.runInNewContext(`(function (global, lang) { ${fn} return shareUrl(); })(g, () => l)`, { g: { location: { origin: "https://pillb.github.io", pathname } }, l: lang });
-  for (const path of ["/vocal-singing-training/", "/vocal-singing-training/index.html"]) {
+  const url = (pathname, lang) => vm.runInNewContext(`(function (global, lang) { ${fn} return shareUrl(); })(g, () => l)`, { g: { location: { origin: new URL(SITE).origin, pathname } }, l: lang });
+  for (const path of [new URL(SITE).pathname, `${new URL(SITE).pathname}index.html`]) {
     assert.equal(url(path, "es"), `${SITE}voz/`);
     assert.equal(url(path, "en"), `${SITE}voice/`);
   }

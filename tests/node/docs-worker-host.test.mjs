@@ -14,23 +14,24 @@ export function siteWorkerHost(config) {
   return m ? m[1] : null;
 }
 
-/** Every workers.dev host a doc tells the operator to curl for /v1/health. */
+/** Every host a doc tells the operator to curl for /v1/health. */
 export function healthCheckHosts(doc) {
-  return [...doc.matchAll(/curl\b[^\n]*https:\/\/([a-z0-9.-]+\.workers\.dev)\/v1\/health/g)].map((m) => m[1]);
+  return [...doc.matchAll(/curl\b[^\n]*https:\/\/([a-z0-9.-]+\.[a-z]{2,})\/v1\/health/g)].map((m) => m[1]);
 }
 
 /** The host in docs/53's "Production Worker" inventory row, or null when the row is missing. */
 export function productionRowHost(doc) {
   const row = doc.split("\n").find((line) => /^\| Production Worker\b/.test(line));
-  const m = row && row.match(/`([a-z0-9.-]+\.workers\.dev)`/);
+  const m = row && row.match(/`([a-z0-9-]+(?:\.[a-z0-9-]+)+)`/);
   return m ? m[1] : null;
 }
 
 const SITE = siteWorkerHost(read("js/billing-config.js"));
-const OLD = "vocal-studio-entitlements.vocalstudio-pe.workers.dev";
+const OLD = "vocal-studio-entitlements.vocal-studio.workers.dev";
 
 test("the site's config names one worker host to compare the docs with", () => {
-  assert.match(SITE ?? "", /^[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/);
+  // A workers.dev address before the move, the server's own domain after it (docs/55)
+  assert.match(SITE ?? "", /^[a-z0-9-]+(\.[a-z0-9-]+)+\.[a-z]{2,}$/);
 });
 
 test("the admin guide's health check names the site's worker", () => {

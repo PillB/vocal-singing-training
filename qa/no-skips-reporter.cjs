@@ -17,7 +17,8 @@
 const ALLOWED = [
   { file: "live-pages.spec.js", title: /./, why: "describe.skip unless LIVE_PAGES=1: it visits the deployed pages, so it runs in its own nightly step" },
   { file: "auth.spec.js", title: /login success with secrets file/, why: "needs the generated secrets file, which exists only on the machine that generated it" },
-  { file: "auth.spec.js", title: /tester account gets Pro without admin panel/, why: "needs the generated secrets file, which exists only on the machine that generated it" }
+  { file: "auth.spec.js", title: /tester account gets Pro without admin panel/, why: "needs the generated secrets file, which exists only on the machine that generated it" },
+  { file: "moved-site.spec.js", title: /^a page and the home forward to the app's own domain$/, why: "describe.skip unless LIVE_MOVED=1: it visits the real old address and arialto.com after the move, so it runs only in Deployed Pages verification (live-pages.yml)" }
 ];
 
 const isAllowed = (file, title) => ALLOWED.some((a) => a.file === file && a.title.test(title));

@@ -411,7 +411,7 @@ test.describe("Tu camino", () => {
     const copied = await page.evaluate(() => window.__copied);
     expect(copied).toHaveLength(1);
     expect(copied[0]).toBe(
-      `Esta semana practiqué mi voz 2 días (mi meta: 3 a 5). Llevo 5 días de práctica. Entreno con Entrenamiento vocal y de canto: ${BASE}/`
+      `Esta semana practiqué mi voz 2 días (mi meta: 3 a 5). Llevo 5 días de práctica. Entreno con Arialto: ${BASE}/`
     );
     // Nothing about the person: no address, no name, no logro list.
     expect(copied[0]).not.toMatch(/@|De vuelta|Una semana/);

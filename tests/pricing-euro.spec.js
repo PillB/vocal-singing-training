@@ -38,7 +38,7 @@ const { test, expect } = require("@playwright/test");
 const { patchBillingConfig } = require("./helpers/billing");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8765";
-const API = "https://vocal-studio-entitlements.vocal-studio.workers.dev";
+const API = "https://api.arialto.com";
 const SESSION = "sess-euro-1";
 const ACCOUNT = { id: "acct_euro_1", email: "buyer@example.test", trialUsed: true };
 const CHECKOUT_PAGE = "https://checkout.creem.io/ch_euro_1";

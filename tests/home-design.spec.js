@@ -327,7 +327,7 @@ test.describe("Phone: one-row header with Más", () => {
     // The header-height variable follows the smaller header.
     expect(Math.abs(hdr.v - Math.ceil(hdr.h))).toBeLessThanOrEqual(1);
     // The mark stands in for the name and carries it.
-    await expect(page.locator(".app-header .brand-mark")).toHaveAccessibleName("Entrenamiento vocal y de canto");
+    await expect(page.locator(".app-header .brand-mark")).toHaveAccessibleName("Arialto");
 
     // Keyboard: open, walk in, Escape closes and hands focus back.
     await more.focus();
@@ -481,9 +481,9 @@ test.describe("The page keeps its one h1 for screen readers at every width (QA-0
       await boot(page);
       const h1 = page.getByRole("heading", { level: 1 });
       await expect(h1).toHaveCount(1);
-      await expect(h1).toHaveAccessibleName("Entrenamiento vocal y de canto");
+      await expect(h1).toHaveAccessibleName("Arialto");
       // The name is read once: the mark that repeats it is gone where the title is hidden.
-      const marks = await page.getByRole("img", { name: "Entrenamiento vocal y de canto" }).count();
+      const marks = await page.getByRole("img", { name: "Arialto" }).count();
       const shown = await page.locator(".app-header .brand").evaluate((b) => b.getBoundingClientRect().width > 2);
       expect(marks, "the mark shows only beside a visible title").toBe(shown ? 1 : 0);
       expect(shown, "the brand is visible from 375px").toBe(width >= 375);

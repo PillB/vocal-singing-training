@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { validateTarget, verifyIdentity, verifyResources, verifySigning, verifyHealth, verifySource, verifyEndpoint, verifyBookmark, parseJson } from "../../workers/entitlements/scripts/deploy-main.mjs";
+import { validateTarget, verifyIdentity, verifyResources, verifySigning, verifyHealth, verifySource, verifyEndpoint, verifyBookmark, verifyRoutes, parseJson } from "../../workers/entitlements/scripts/deploy-main.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const target = { email: "owner@example.com", accountId: "a".repeat(32), workerName: "vocal-studio-entitlements", workerUrl: "https://vocal-studio-entitlements.owner.workers.dev", kvId: "b".repeat(32), previewKvId: "c".repeat(32), databaseId: "12345678-1234-1234-1234-123456789abc", databaseName: "vocal-studio-accounts", publicKeyJwk: { kty: "EC", crv: "P-256", x: "expected-x", y: "expected-y", kid: "k1" } };
 const identity = { loggedIn: true, email: target.email, accounts: [{ id: target.accountId }] };
-const health = { ok: true, probe: { db: "ok", kv: "ok", writes: "ok" }, accountsConfigured: true, signingKeyConfigured: true, siteOrigin: "https://pillb.github.io", eventsEnabled: false, reportsEnabled: true, authMethods: { trialDays: 7 }, sourceSha: "a".repeat(40) };
+const health = { ok: true, probe: { db: "ok", kv: "ok", writes: "ok" }, accountsConfigured: true, signingKeyConfigured: true, siteOrigin: "https://arialto.com", eventsEnabled: false, reportsEnabled: true, authMethods: { trialDays: 7 }, sourceSha: "a".repeat(40) };
 
 test("operator gates reject misleading identity, bindings, keys and superficial health", () => {
   assert.equal(validateTarget(target).workerUrl, target.workerUrl);
@@ -31,6 +31,25 @@ test("operator gates reject misleading identity, bindings, keys and superficial 
   verifyHealth(health, config, false);
   verifyHealth({ ...health, reportsEnabled: false }, { vars: { ...config.vars, REPORTS_ENABLED: "false" } }, false);
   for (const bad of [{ ...health, probe: undefined }, { ...health, probe: { db: "ok", kv: "skipped" } }, { ...health, siteOrigin: "https://evil.test" }, { ...health, authMethods: { trialDays: 30 } }]) assert.throws(() => verifyHealth(bad, config, false));
+});
+
+test("the Worker's own address is one custom domain under the site's domain, never a route in front of the site", () => {
+  const vars = { SITE_ORIGIN: "https://arialto.com" };
+  verifyRoutes({ vars });
+  verifyRoutes({ vars, routes: [{ pattern: "api.arialto.com", custom_domain: true }] });
+  for (const [label, routes] of [
+    ["the site itself", [{ pattern: "arialto.com", custom_domain: true }]],
+    ["a route in front of the site", [{ pattern: "arialto.com/*", zone_name: "arialto.com" }]],
+    ["a wildcard", [{ pattern: "*.arialto.com", custom_domain: true }]],
+    ["another domain", [{ pattern: "api.arialto.app", custom_domain: true }]],
+    ["a look-alike", [{ pattern: "api.evilarialto.com", custom_domain: true }]],
+    ["a path on the server's host", [{ pattern: "api.arialto.com/v1/*", custom_domain: true }]],
+    ["not a custom domain", [{ pattern: "api.arialto.com", zone_name: "arialto.com" }]],
+    ["two addresses", [{ pattern: "api.arialto.com", custom_domain: true }, { pattern: "api2.arialto.com", custom_domain: true }]],
+    ["an extra setting", [{ pattern: "api.arialto.com", custom_domain: true, zone_id: "z" }]],
+    ["none at all", []]
+  ]) assert.throws(() => verifyRoutes({ vars, routes }), /custom domain under the site's own domain/, label);
+  assert.throws(() => verifyRoutes({ vars: {}, routes: [{ pattern: "api.arialto.com", custom_domain: true }] }), /custom domain/, "no site to compare with");
 });
 
 test("the live Worker must name the very commit deployed, and a missing stamp is never a match", () => {

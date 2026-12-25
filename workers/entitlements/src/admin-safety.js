@@ -174,7 +174,8 @@ export async function audit(db, entry, at) {
 }
 
 /**
- * The newest audit rows, optionally about one account or by one actor.
+ * The newest audit rows, optionally about one account or by one actor. Rows of the same second keep the order they
+ * were written in (rowid): their ids are random, so ordering by id put a revoke under the gift it took back.
  * @param {Object} db D1 binding.
  * @param {{target?: string, limit?: number, before?: number}} [options] Filters.
  * @returns {Promise<Object[]>} Rows, newest first, with the actor's email.
@@ -198,7 +199,7 @@ export async function listAudit(db, options) {
       `SELECT l.id, l.action, l.target, l.status, l.detail, l.created_at, a.email AS actor_email
        FROM admin_audit l LEFT JOIN accounts a ON a.id = l.actor_id
        ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-       ORDER BY l.created_at DESC, l.id DESC LIMIT ?${binds.length}`
+       ORDER BY l.created_at DESC, l.rowid DESC LIMIT ?${binds.length}`
     )
     .bind(...binds)
     .all();

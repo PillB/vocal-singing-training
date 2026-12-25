@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <!-- The app's own policy, word for word (tests/node/csp-effective-policy.test.mjs and csp-pins hold every page
          to it). This page runs no script at all; the policy is still the site's so a later edit cannot widen it. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-jup4jIH0JhrgZhTaTnfk0rGi+ceKUBbGwEpXI/1l8is=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://vocal-studio-entitlements.vocal-studio.workers.dev https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-jup4jIH0JhrgZhTaTnfk0rGi+ceKUBbGwEpXI/1l8is=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://api.arialto.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!-- The voice-type finder's page to share (docs/66-VOICE-TYPE-FINDER.md §18). A link to the app itself shows
          the app's general preview; this address is the one whose preview is about the voice test. WhatsApp,
@@ -16,16 +16,16 @@
       name="description"
       content="Sing five short things into your mic and find your comfortable notes and the classical voices yours resembles. Free, no account, nothing to install."
     />
-    <link rel="canonical" href="https://pillb.github.io/vocal-singing-training/voice/" />
-    <link rel="alternate" hreflang="es" href="https://pillb.github.io/vocal-singing-training/voz/" />
-    <link rel="alternate" hreflang="en" href="https://pillb.github.io/vocal-singing-training/voice/" />
-    <link rel="alternate" hreflang="x-default" href="https://pillb.github.io/vocal-singing-training/voz/" />
+    <link rel="canonical" href="https://arialto.com/voice/" />
+    <link rel="alternate" hreflang="es" href="https://arialto.com/voz/" />
+    <link rel="alternate" hreflang="en" href="https://arialto.com/voice/" />
+    <link rel="alternate" hreflang="x-default" href="https://arialto.com/voz/" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Vocal Studio" />
-    <meta property="og:url" content="https://pillb.github.io/vocal-singing-training/voice/" />
+    <meta property="og:site_name" content="Arialto" />
+    <meta property="og:url" content="https://arialto.com/voice/" />
     <meta property="og:title" content="What's your voice type?" />
     <meta property="og:description" content="Find out in 4 minutes by singing into your mic. Free, no account." />
-    <meta property="og:image" content="https://pillb.github.io/vocal-singing-training/voice/og.png" />
+    <meta property="og:image" content="https://arialto.com/voice/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A piano keyboard with a stretch of notes lit and the question What's your voice type?" />
@@ -171,7 +171,7 @@
   <body>
     <div class="wrap">
       <header>
-        <a class="brand" href="../?lang=en"><span class="brand-mark" aria-hidden="true">♪</span><span>Vocal Studio</span></a>
+        <a class="brand" href="../?lang=en"><span class="brand-mark" aria-hidden="true">♪</span><span>Arialto</span></a>
       </header>
       <main>
         <p class="eyebrow">Free 4-minute test</p>

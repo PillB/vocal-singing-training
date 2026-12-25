@@ -176,6 +176,9 @@ export const EGRESS = {
   "js/move-bridge.js": {
     "(top) › set:href": [1, "the bridge page's link to the new address, the configured constant"]
   },
+  "js/moved.js": {
+    "(top) › navigate": [1, "the old address after the move forwards to the same page on the new one, an https origin the page itself names; only the path, query and anchor come from the address bar, after that origin"]
+  },
   "js/sync.js": {
     "readAccount › VTAccount.request": [1, "the signed-in visitor's progress, read from their account"],
     "runCycle › VTAccount.request": [1, "their progress (days, ratings, minutes) written to their account; takes stay (sync.js header)"],

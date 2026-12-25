@@ -96,6 +96,19 @@ export function verifySource(health, config) {
   if (!/^[0-9a-f]{40}$/.test(sha || "") || health.sourceSha !== sha) throw new Error("The live Worker does not report the commit just deployed; another version or older code is answering.");
 }
 
+/**
+ * The server's own address (docs/55, "After the move"): at most one custom domain, a bare host
+ * under the site's own domain. A route pattern such as "arialto.com/*" would put this worker in
+ * front of the site itself, and a host elsewhere is another zone this deploy was never reviewed for.
+ */
+export function verifyRoutes(config) {
+  if (config.routes === undefined) return;
+  const site = new URL(config.vars?.SITE_ORIGIN || "https://invalid.invalid").hostname;
+  const routes = Array.isArray(config.routes) ? config.routes : [];
+  const own = (r) => r && r.custom_domain === true && Object.keys(r).length === 2 && /^[a-z0-9.-]+$/.test(r.pattern || "") && r.pattern.endsWith(`.${site}`);
+  if (routes.length !== 1 || !own(routes[0])) throw new Error("main routes the Worker somewhere other than one custom domain under the site's own domain; review before deployment.");
+}
+
 export function verifyHealth(health, config, events) {
   verifySource(health, config);
   if (health.ok !== true || health.probe?.db !== "ok" || health.probe?.kv !== "ok" || health.probe?.writes === "failing") throw new Error("Live D1/KV read probe did not pass.");
@@ -134,8 +147,9 @@ function snapshot(repository) {
 function configuration(folder, target, sha) {
   const cwd = join(folder, "workers/entitlements");
   const config = JSON.parse(command("python3", ["-c", "import sys,json,tomllib;print(json.dumps(tomllib.load(open(sys.argv[1],'rb'))))", join(cwd, "wrangler.toml")]));
-  const keys = ["name", "main", "compatibility_date", "compatibility_flags", "kv_namespaces", "d1_databases", "vars", "triggers", "observability", "account_id", "workers_dev"];
+  const keys = ["name", "main", "compatibility_date", "compatibility_flags", "kv_namespaces", "d1_databases", "vars", "triggers", "observability", "account_id", "workers_dev", "routes"];
   if (Object.keys(config).some((key) => !keys.includes(key))) throw new Error("main added unsupported Worker settings/resources; review before deployment.");
+  verifyRoutes(config);
   if (config.env || config.name !== target.workerName || config.kv_namespaces?.length !== 1 || config.d1_databases?.length !== 1) throw new Error("main changed its environment/binding shape/name; review the deployment contract before proceeding.");
   if (config.kv_namespaces[0].binding !== "ENTITLEMENTS" || config.d1_databases[0].binding !== "DB") throw new Error("main changed its binding names.");
   config.account_id = target.accountId;

@@ -52,9 +52,11 @@ export async function waitForLiveRelease(root, url, { waitSeconds = 0, everySeco
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const root = fileURLToPath(new URL("../../", import.meta.url));
+  // `[release-directory url]`: the old address's forwarding site (qa/build-moved-site.mjs) or a production package.
+  const [dir, url] = process.argv.slice(2);
+  const root = dir ? resolve(dir) : fileURLToPath(new URL("../../", import.meta.url));
   const waitSeconds = Number(process.env.LIVE_RELEASE_WAIT_SECONDS || 0);
-  waitForLiveRelease(root, "https://pillb.github.io/vocal-singing-training/", { waitSeconds, log: console.log })
+  waitForLiveRelease(root, url || "https://arialto.com/", { waitSeconds, log: console.log })
     .then((result) => console.log(`Live release verified on attempt ${result.attempts}: index.html and ${result.assets} versioned assets.`))
     .catch((error) => { console.error(error.message); process.exitCode = 1; });
 }

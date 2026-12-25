@@ -139,7 +139,7 @@ export function createAccountEnv(overrides) {
     EMAIL_PROVIDER: "resend",
     RESEND_API_KEY: "re_unit_test_key",
     EMAIL_FROM: "hola@vocalstudio.test",
-    EMAIL_FROM_NAME: "Vocal Studio",
+    EMAIL_FROM_NAME: "Arialto",
     ...(overrides || {})
   };
 }

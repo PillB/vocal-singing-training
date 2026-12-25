@@ -189,12 +189,42 @@ test("a deployment in progress is never cancelled, and nothing cancels at workfl
   const job = jobText(deploy, "deploy");
   assert.match(job, /concurrency:\n\s+group: pages\n\s+cancel-in-progress: false/);
   assert.doesNotMatch(deploy, /^concurrency:/m, "workflow-level concurrency lets a skipped run cancel a deployment midway");
-  assert.match(job, /needs: build\n\s+if: needs\.build\.outputs\.current == 'true'/);
+  assert.match(job, /needs: \[build, site\]\n\s+if: needs\.build\.outputs\.current == 'true'/);
   assert.match(job, /environment:\n\s+name: github-pages/);
 });
 
-test("the published tree is the committed site and the live check runs on it after the deploy", () => {
-  assert.match(jobText(deploy, "build"), /uses: actions\/upload-pages-artifact@[0-9a-f]{40} # v3[.0-9]*\n\s+with:\n\s+path: \.\n/);
+test("arialto.com gets the tested commit before the old address forwards to it, and the token never meets repository code", () => {
+  const site = jobText(deploy, "site");
+  assert.ok(site, "nothing deploys the app to its own domain");
+  assert.match(site, /needs: build\n\s+if: needs\.build\.outputs\.current == 'true'/, "a commit that is not main's tested tip could deploy");
+  assert.match(site, /concurrency:\n\s+group: arialto-site\n\s+cancel-in-progress: false/);
+  assert.match(site, /ref: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
+  // The package of exactly that commit, for the site and server its pages name
+  assert.match(site, /node qa\/build-cloudflare-site\.mjs --production --site https:\/\/arialto\.com --api https:\/\/api\.arialto\.com "\$TESTED_SHA" "\$RUNNER_TEMP\/arialto-site"/);
+  assert.match(site, /TESTED_SHA: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
+  // The secrets appear once each, in the deploy step, after the build ran without them
+  const steps = site.split(/\n {6}- /);
+  const holding = steps.filter((step) => /secrets\./.test(step));
+  assert.equal(holding.length, 1, "the Cloudflare token is in more than one step");
+  assert.match(holding[0], /^name: Deploy it to arialto\.com\n/);
+  assert.match(holding[0], /npx --yes wrangler@\d+\.\d+\.\d+ deploy --config wrangler\.json/, "wrangler is not pinned");
+  assert.match(holding[0], /if \[ -z "\$CLOUDFLARE_API_TOKEN" \] \|\| \[ -z "\$CLOUDFLARE_ACCOUNT_ID" \]; then\n[^\n]*::error::[^\n]*\n\s+exit 1/, "a missing token would not stop the forwarding");
+  assert.ok(site.indexOf("build-cloudflare-site.mjs") < site.indexOf("secrets."), "the token is set before the build");
+  // What arialto.com serves is compared with the package before the job counts as done
+  assert.match(site, /node tests\/helpers\/live-release\.mjs "\$RUNNER_TEMP\/arialto-site\/public" https:\/\/arialto\.com\//);
+  assert.ok(site.indexOf("live-release.mjs") > site.indexOf("wrangler"), "checked before it is deployed");
+  // Only then may the old address start forwarding
+  assert.match(jobText(deploy, "deploy"), /needs: \[build, site\]/, "the old address could forward to a site that is not there yet");
+});
+
+test("since the move the old address publishes the forwarding site built from the tested commit, and the live check runs on it", () => {
+  const build = jobText(deploy, "build");
+  // Not the tree: the app left at the old address would run against a server that only answers the new one (docs/55)
+  assert.doesNotMatch(build, /\n\s+path: \.\n/, "the old address would still publish the whole app");
+  const made = build.match(/\n\s+run: node qa\/build-moved-site\.mjs "\$RUNNER_TEMP\/([\w-]+)"\n/);
+  assert.ok(made, "the forwarding site is not built");
+  assert.match(build, new RegExp(`uses: actions\\/upload-pages-artifact@[0-9a-f]{40} # v3[.0-9]*\\n\\s+with:\\n\\s+path: \\$\\{\\{ runner\\.temp \\}\\}\\/${made[1]}\\n`), "the upload is not the directory the forwarding site was built in");
+  assert.ok(build.indexOf("build-moved-site.mjs") < build.indexOf("upload-pages-artifact"), "uploaded before it is built");
   assert.ok(existsSync(join(ROOT, ".nojekyll")), "without .nojekyll the branch build ran Jekyll, so the raw tree would differ from what was live");
   const verify = jobText(deploy, "verify");
   assert.ok(verify, "no live check after the deploy");
@@ -203,4 +233,7 @@ test("the published tree is the committed site and the live check runs on it aft
   const live = read(".github/workflows/live-pages.yml");
   assert.match(live, /workflow_call:/, "live-pages.yml cannot be called");
   assert.match(live, /ref: \$\{\{ github\.event\.workflow_run\.head_sha \|\|/, "the live check would compare the site with another commit");
+  // The old address is compared with the forwarding site this commit builds, and its forwarding is checked in a browser
+  assert.match(live, /node qa\/build-moved-site\.mjs "\$RUNNER_TEMP\/moved-site"\n\s+node tests\/helpers\/live-release\.mjs "\$RUNNER_TEMP\/moved-site" "\$LIVE_URL"\n/, "the old address is compared with the app it no longer serves");
+  assert.match(live, /LIVE_MOVED: '1'\n\s+run: npx playwright test tests\/moved-site\.spec\.js/, "nobody checks that the old address forwards");
 });

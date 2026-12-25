@@ -650,13 +650,13 @@ Two lines also tell you which build of the worker is live:
 From any terminal, without signing in to anything:
 
 ```bash
-curl -sS https://vocal-studio-entitlements.vocal-studio.workers.dev/v1/health
+curl -sS https://api.arialto.com/v1/health
 ```
 
 Healthy looks like `"ok":true`, `"signingKeyConfigured":true`,
 `"accountsConfigured":true`, `"eventsEnabled":false` (the deploy keeps
 anonymous statistics off until they are turned on), `"google":true`,
-`"trialDays":7` and `"siteOrigin":"https://pillb.github.io"`. `"email":false`
+`"trialDays":7` and `"siteOrigin":"https://arialto.com"`. `"email":false`
 and the payment fields are `false` until those stages are set up. No
 `eventsEnabled` at all, or `"trialDays":30`, means an older build is live (see
 above). No answer at all means the worker is down or unreachable: see

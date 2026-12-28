@@ -46,7 +46,8 @@ told someone who had just pressed Start to press it (WALK12).
 ## 4. Left open
 
 - Eight of the seventeen exercises with lanes (s27, s29 to s35) keep 69 px of lanes at 360 × 640: their strip is the
-  lesson's live instruction and its buttons, so nothing on it can simply go. Needs a design, not a rule.
+  lesson's live instruction and its buttons, so nothing on it can simply go. Needs a design, not a rule. The song exercise
+  (s3) has 104 px, and 69 while its top rail needs two rows.
 - The folded chip still covers part of a title on the narrowest phones.
 - Switching language in the middle of a take leaves the panel in the old language until Stop: decided earlier, so the
   take is not lost.

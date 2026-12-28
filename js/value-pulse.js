@@ -640,7 +640,7 @@
     if (s.streak > 1) parts.push(`Racha activa: ${s.streak} días seguidos.`);
     else if (s.activeDays > 0) parts.push(`Días con práctica: ${s.activeDays}.`);
     if (s.bestHoldSec >= 2) {
-      parts.push(`Mejor sostenido: ${s.bestHoldSec.toFixed(1)}s.`);
+      parts.push(`Sonido seguido más largo: ${s.bestHoldSec.toFixed(1)}s.`);
     }
     if (s.avgScore != null) {
       parts.push(`Puntaje medio reciente: ${s.avgScore.toFixed(1)}/10.`);
@@ -666,7 +666,7 @@
     );
     if (s.streak > 1) parts.push(`Active streak: ${s.streak} days.`);
     else if (s.activeDays > 0) parts.push(`Days with practice: ${s.activeDays}.`);
-    if (s.bestHoldSec >= 2) parts.push(`Best hold: ${s.bestHoldSec.toFixed(1)}s.`);
+    if (s.bestHoldSec >= 2) parts.push(`Longest unbroken sound: ${s.bestHoldSec.toFixed(1)}s.`);
     if (s.avgScore != null) parts.push(`Recent avg score: ${s.avgScore.toFixed(1)}/10.`);
     if (s.planElement) {
       parts.push(

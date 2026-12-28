@@ -76,15 +76,16 @@ the same moments are fair.
 
 ## 4. Rounds
 
-**Predictions so far:** 15 resolved; 59 % said on average, 60 % came true; Brier 0.205 against 0.25 for always saying
+**Predictions so far:** 18 resolved; 54 % said on average, 56 % came true; Brier 0.183 against 0.25 for always saying
 50 %. The odds on the app were good (0.062); on the pitch detector they were worse than guessing (0.334), too sure of
-the December numbers. Fifteen is far too few to judge calibration; it needs some fifty. `node qa/eval/predictions.mjs`.
+the December numbers. Eighteen is far too few to judge calibration; it needs some fifty. `node qa/eval/predictions.mjs`.
 
 | Round | Visits | Alarmed | Of them the app's | Distinct app defects | Explorer's own mistakes |
 | --- | --- | --- | --- | --- | --- |
 | 1 (main `31c59541`) | 200, 6,023 actions | 95 | 67 | 3 | 3 kinds, all fixed |
 | 2 (round 1's fixes in) | 200, 8,000 actions | 1 | 1 | 3 (one from repeating round 1's failing seeds, one by hand) | 0 |
 | 3 (rounds 1 and 2 fixed, and the fixes of docs/80) | 200, 8,000 actions | 0 | 0 | 0 by random; 15 by hand the same day, on the live site ([80](80-UX-WALKTHROUGH.md)) | 0 |
+| 4 (2026-12-28, on round 3's fixes) | 200, 8,000 actions | 0 | 0 | 0 by random; 1 by hand | 0 |
 
 Round 3 is the plainest measure of what the explorer cannot do: it found nothing in the version whose screens were full of
 things a person sees at once. Section 6 said so; docs/80 shows how much.
@@ -110,6 +111,18 @@ Fixed in round 2:
 
 Each has a test that fails without the fix (`tests/explorer-round1.spec.js`) and a mutant (LF110 to LF116).
 
+Fixed in round 4, by hand: a week of practice with the clock moved, 28 December to 5 January, one take across midnight on
+New Year's Eve. Days, streak, rest days, week and calendar were right. One number was not what it said:
+
+7. **"Longest note" timed any unbroken sound.** A 19-second stretch of a song, with no steady note heard, read "Longest
+   note 19.2 s". The counter keeps sirens, trills and phrases on purpose, and the history already saved has them, so the
+   name changed, not the number: "Longest unbroken sound", in the stat, the Pro trend, two achievements and the summary for
+   a teacher. Trade-off: the label takes three lines on a phone, and the app still has no figure for one steady note
+   across exercises. `tests/node/marketing-copy.test.mjs` holds it, with the old word as its control.
+
+No rounds ran between 25 December 08:38 and 28 December 14:02 UTC: the work was stopped. Ten scheduled rounds were missed, and
+this one stands for them; they are not counted as rounds without defects.
+
 ## 5. What a leading lab would still ask for
 
 | They would ask | Here today |
@@ -122,7 +135,7 @@ Each has a test that fails without the fix (`tests/explorer-round1.spec.js`) and
 | Calibrated confidence, held-out numbers, ablations, noise and room sweeps, intervals by singer | Done |
 | Regression gates that are themselves tested | Done (mutation sets, positive controls) |
 
-Areas taken by hand in turn, the first done in round 3: (1) keyboard and screen reader through one whole exercise, (2) a week of practice with the
+Areas taken by hand in turn, the first two done in rounds 3 and 4: (1) keyboard and screen reader through one whole exercise, (2) a week of practice with the
 clock moved, (3) two tabs at once, (4) the voice finder and pitch check with difficult voices, (5) the largest text
 size and 200 % zoom, (6) a slow phone and a poor connection.
 

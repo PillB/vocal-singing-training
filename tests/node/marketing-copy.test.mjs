@@ -229,6 +229,9 @@ export function jargon(table) {
     say(lang, "first.trills", (v) => !/\(brrr\)/.test(v), "the exercise is named without saying what it sounds like");
     say(lang, "start.step2sub", (v) => /afinador|tuner/i.test(v), "'tuner' read as a gadget to buy");
     say(lang, "pricing.feat.pro_insights", (v) => /sostenidos|holds/i.test(v), "'holds' is a coach's word for long notes");
+    // The counter runs through any unbroken voice: a siren, a trill or a whole phrase, 19 s of a song on 2026-12-28.
+    for (const k of ["value.bestHold", "pro.holdTrend", "pro.ach.hold_5", "pro.ach.hold_10", "pricing.personalHave"])
+      say(lang, k, (v) => /nota|note/i.test(v), "it times unbroken sound, not one note");
     say(lang, "start.step3sub", (v) => !/cuenta|account/i.test(v), "the first visit must say no account is needed");
     // Next to the header's "Entrar", a bare "no account needed" made 7 of 9 testers ask why they would sign in.
     say(lang, "start.step3sub", (v) => !/para practicar|to practi[sc]e/i.test(v), "say what needs no account: practising");
@@ -248,11 +251,11 @@ test("the first visit and the Pro window keep the plain words the think-aloud ch
 test("control: each stumbling word is caught when it comes back", () => {
   const back = {
     es: { ...S.es, "sv.a": "A · Clásico", "first.trills": "trinos de labios", "tab.singing": "canciones, afinación", "meta.desc": "Ves en vivo si das la nota." },
-    en: { ...S.en, "pricing.feat.pro_insights": "how your holds are going", "start.step3sub": "It is saved in this browser. No account needed." }
+    en: { ...S.en, "pricing.feat.pro_insights": "how your holds are going", "start.step3sub": "It is saved in this browser. No account needed.", "value.bestHold": "Longest note" }
   };
   assert.deepEqual(
     jargon(back).map((x) => `${x[0]} ${x[1]}`),
-    ["es sv.a", "es first.trills", "es meta.desc", "es tab.singing", "en pricing.feat.pro_insights", "en start.step3sub"]
+    ["es sv.a", "es first.trills", "es meta.desc", "es tab.singing", "en pricing.feat.pro_insights", "en value.bestHold", "en start.step3sub"]
   );
 });
 

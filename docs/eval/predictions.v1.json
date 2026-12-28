@@ -185,8 +185,8 @@
    "claim": "200 new visits find at least one real defect",
    "p": 0.25,
    "resolvedBy": "qa/explore/run.mjs --seeds 601..800 on the code of round 4, each alarm judged by hand",
-   "outcome": null,
-   "observed": null
+   "outcome": 0,
+   "observed": "0 alarms in 200 visits, 8,000 actions"
   },
   {
    "id": "R4-2",
@@ -196,8 +196,8 @@
    "claim": "The explorer finds a visit that loses a saved practice",
    "p": 0.05,
    "resolvedBy": "qa/explore/run.mjs --seeds 601..800 on the code of round 4, each alarm judged by hand",
-   "outcome": null,
-   "observed": null
+   "outcome": 0,
+   "observed": "0 alarms"
   },
   {
    "id": "R4-3",
@@ -207,8 +207,8 @@
    "claim": "A week of practice with the clock moved shows at least one defect a person would notice",
    "p": 0.6,
    "resolvedBy": "the hand area of round 4 (docs/79 section 5, area 2)",
-   "outcome": null,
-   "observed": null
+   "outcome": 1,
+   "observed": "\"Longest note\" said 19.2 s for a song with no steady note: it times any unbroken sound"
   },
   {
    "id": "R4-4",

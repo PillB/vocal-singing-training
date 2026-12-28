@@ -3284,3 +3284,5 @@ Branch `claude/project-thread-opu9si`, on top of the row above. Full record: [do
 | Red team | Hostile input (damaged and refused storage), state and races (reload, Back, two tabs, offline, lost microphone; random visits, docs/79 round 3), keyboard and occlusion. Not done as separate passes: numbers, a fresh reviewer. |
 | Aesthetic passes | Looked at: desktop, phone, small phone, both languages. High zoom only as 200 % text on one exercise. |
 | Not verified | Real phones, Safari by hand, everything after Google sign-in, payment. |
+
+**2026-12-28, round 4 of the loop.** "Longest note" timed any unbroken sound; the label now says so (docs/79 section 4, item 7). Guard: `tests/node/marketing-copy.test.mjs` with its control. Not deployed.

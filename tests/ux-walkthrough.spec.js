@@ -1,6 +1,6 @@
 /**
  * What using the live app by hand showed on 2026-12-25 (docs/80-UX-WALKTHROUGH.md), each as what the person sees.
- * Wrong behaviour each test turns red on: qa/mutants/walkthrough.mjs, WALK1 to WALK12.
+ * Wrong behaviour each test turns red on: qa/mutants/walkthrough.mjs, WALK1 to WALK13.
  * The note about taking turns: tests/noise-bleed.spec.js. The address move: tests/origin-move.spec.js, MV7.
  */
 const { test, expect } = require("@playwright/test");
@@ -68,6 +68,28 @@ test("after Stop, with a picture's review on the screen, a button leads to the q
   await page.locator("#btn-practice-start").click();
   await expect(page.locator("#btn-practice-stop")).toBeVisible({ timeout: 12000 });
   await expect(jump).toBeHidden();
+});
+
+test("the sentence stays while the lanes keep 110 px, and gives way at 90", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await boot(page, { mic: "tone" });
+  await openExercise(page, "s3-song-stanzas");
+  await page.locator("#btn-practice-start").click();
+  await expect.poll(() => page.evaluate(() => !!window.VTApp.getState().practiceLive), { timeout: 12000 }).toBe(true);
+  // The top rail grows during a take when its words wrap; here by as much as leaves the lanes `px`, whatever the font
+  const leave = (px) => page.evaluate(async (want) => {
+    const rail = document.getElementById("hud-top-rail");
+    const lanes = () => document.getElementById("hud-bottom-rail").getBoundingClientRect().top
+      - document.getElementById("pitch-block").getBoundingClientRect().top;
+    const row = rail.appendChild(document.createElement("div"));
+    row.style.cssText = `flex: 0 0 auto; width: 100%; height: ${lanes() - want}px`;
+    await new Promise((done) => setTimeout(done, 400));
+    return { lanes: Math.round(lanes()), relief: document.getElementById("highway-stage").getAttribute("data-relief") };
+  }, px);
+  const readable = await leave(110);
+  expect(readable.lanes, "control: the rail took the room").toBeLessThan(118);
+  expect(readable.relief, "nothing is taken from a reader whose lanes can be read").toBeNull();
+  expect((await leave(90)).relief, "squeezed, the sentence gives its lines").toBe("cue");
 });
 
 test("a take too short to save is told so once, beside the answers", async ({ page }) => {

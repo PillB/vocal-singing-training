@@ -3280,7 +3280,7 @@ Branch `claude/project-thread-opu9si`, on top of the row above. Full record: [do
 | Rejected routes | Bringing the answers up over the review after Stop (the review is what they are answered from, and tests hold it whole). `Cache-Control: no-transform` against the injected analytics script (it also turns off compression at the edge). Naming notes inside `updatePitchStatsLabel` (a legacy function over the complexity ceiling: the names are changed before they reach it). |
 | Trade-offs | docs/80 section 3. |
 | Tests | `tests/ux-walkthrough.spec.js`, `tests/node/ux-walkthrough.test.mjs`, one more in `noise-bleed.spec.js`; MV7, the readout tests and the production package test extended. |
-| Negative controls | WALK1 to WALK12 (`qa/mutants/walkthrough.mjs`, a CI set of its own), OP60. |
+| Negative controls | WALK1 to WALK13 (`qa/mutants/walkthrough.mjs`, a CI set of its own), OP60. |
 | Red team | Hostile input (damaged and refused storage), state and races (reload, Back, two tabs, offline, lost microphone; random visits, docs/79 round 3), keyboard and occlusion. Not done as separate passes: numbers, a fresh reviewer. |
 | Aesthetic passes | Looked at: desktop, phone, small phone, both languages. High zoom only as 200 % text on one exercise. |
 | Not verified | Real phones, Safari by hand, everything after Google sign-in, payment. |

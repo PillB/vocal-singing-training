@@ -1214,8 +1214,11 @@
     return relieveLessonStrip(stage);
   }
 
-  /** Under this many px between the rails the lanes are a stripe: two notes apart look like one. */
-  const LANES_READABLE = 120;
+  /**
+   * Under this many px between the rails the lanes are a stripe: two notes apart look like one. Not higher: at
+   * 390x844 the top rail gains a row 6 s into a song and leaves 114, and the sentence must not go mid-song there.
+   */
+  const LANES_READABLE = 100;
 
   /** During a take, true when the note lanes show less than LANES_READABLE between the coach strip and the bottom rail. */
   function lanesSqueezed(stage) {

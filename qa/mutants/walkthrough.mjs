@@ -1,5 +1,5 @@
 /**
- * What using the live app by hand showed (docs/80-UX-WALKTHROUGH.md), planted again one at a time: WALK1 to WALK12.
+ * What using the live app by hand showed (docs/80-UX-WALKTHROUGH.md), planted again one at a time: WALK1 to WALK13.
  * Browser set, run by CI's mutation matrix as `walkthrough`.
  */
 const cli = (spec, grep) => [process.execPath, "node_modules/@playwright/test/cli.js", "test", spec, "--project=chromium", "--workers=2", "--reporter=dot", "-g", grep];
@@ -17,6 +17,7 @@ export const WALKTHROUGH_MUTANTS = {
     ["WALK9 a Spanish page names the note in letters", "js/app.js", "    const name = (n) => VTPitchUtils.noteNameIn(n, true);", "    const name = (n) => n;", "an octave change mid-take moves the step", "tests/owned-target.spec.js"],
     ["WALK10 someone new at the address is told their practice is at the old one", "js/origin-move.js", "    box.classList.toggle(\"is-guess\", !cameFromOld());\n", "", "MV7", "tests/origin-move.spec.js"],
     ["WALK11 the question under a review has nothing pointing at it", "js/app.js", "!!row && row.height > 0 && row.bottom > window.innerHeight", "false", "a button leads to the question", "tests/ux-walkthrough.spec.js"],
-    ["WALK12 a short take's hint lies on the question it is about", "js/app.js", "    if (!note?.getClientRects().length) toast(message);", "    toast(message);", "told so once", "tests/ux-walkthrough.spec.js"]
+    ["WALK12 a short take's hint lies on the question it is about", "js/app.js", "    if (!note?.getClientRects().length) toast(message);", "    toast(message);", "told so once", "tests/ux-walkthrough.spec.js"],
+    ["WALK13 the sentence goes mid-song on a phone whose lanes can be read", "js/app.js", "const LANES_READABLE = 100;", "const LANES_READABLE = 120;", "the sentence stays while", "tests/ux-walkthrough.spec.js"]
   ].map(([name, file, from, to, grep, spec]) => ({ name, file, from, to, cmd: cli(spec, grep) }))
 };

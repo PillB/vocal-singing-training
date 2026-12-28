@@ -56,16 +56,16 @@
     "sha": "d96695d2809b4884"
   },
   "js/bundles/core.js": {
-    "v": "c30c22b3e8cc222b",
-    "sha": "c30c22b3e8cc222b"
+    "v": "293394a4dd2dfaf9",
+    "sha": "293394a4dd2dfaf9"
   },
   "js/bundles/practice.js": {
-    "v": "bb315f3ef4c9881d",
-    "sha": "bb315f3ef4c9881d"
+    "v": "c9bde9919562d874",
+    "sha": "c9bde9919562d874"
   },
   "js/bundles/reports.js": {
-    "v": "a77438764704dadc",
-    "sha": "a77438764704dadc"
+    "v": "452b846e21f4f8bc",
+    "sha": "452b846e21f4f8bc"
   },
   "js/experiments-config.js": {
     "v": "20261121a",
@@ -76,8 +76,8 @@
     "sha": "2b6012c2a85ab79a"
   },
   "js/focus-trap.js": {
-    "v": "20261118a",
-    "sha": "e70af0ec7f8bb034"
+    "v": "20261225d",
+    "sha": "55259b65817f77a8"
   },
   "js/frame-guard.js": {
     "v": "20261118a",

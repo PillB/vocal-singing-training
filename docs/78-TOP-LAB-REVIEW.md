@@ -89,6 +89,8 @@ improvements dev-set numbers: tuning and reporting on one set flatters the tuned
 already gives for picking a voicing threshold on the test set. This change adds that limit to the card's
 "Factors, limits" section. **Open:** split Vocadito by singer into tuning and reporting halves, or measure on a
 second corpus nobody tuned on (consented learner recordings, as the card already proposes, are the best one).
+**Done 2026-12-25** on a second corpus, 16 choristers with a silver reference: [docs/79](79-IMPROVEMENT-LOOP.md)
+section 3. The live gain holds at about half the expected size; consented learner recordings are still missing.
 
 ## 5. Recommended next, in order of value
 

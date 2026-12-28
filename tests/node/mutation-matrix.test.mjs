@@ -354,7 +354,8 @@ test("PR 84 workload partitions preserve every original mutant exactly once", ()
   assert.equal(new Set(learner).size, learner.length, "a learner mutant is in both partitions");
   assert.notDeepEqual(learner, range("LF", 1, 105).sort(), "a numeric range is not the learner inventory");
   // LF106–LF109 (the first win names the exercise and its score; its 5-minute button says now) joined on 2026-12-14.
-  assert.deepEqual(learner, [...range("LF", 1, 109), ...learnerLetters].sort());
+  // LF110–LF116 (focus kept in a dialog, a refused take let go whole, a double press on Stop: the random explorer's rounds 1 and 2) on 2026-12-25.
+  assert.deepEqual(learner, [...range("LF", 1, 116), ...learnerLetters].sort());
   assert.deepEqual(ids(["lessonsui", "lessonsui-kit-tail"]), expectedKit.sort());
   const voice = ids(["voicefinder", "voicefinder-tail"]);
   assert.equal(new Set(voice).size, voice.length, "a voicefinder mutant is in both partitions");

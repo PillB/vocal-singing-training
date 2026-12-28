@@ -712,6 +712,18 @@
       if (!this._analysisPaused) this._loop();
     }
 
+    /**
+     * Let go of a take nobody will play: its address is released and forgotten.
+     * Releasing it alone left `recUrl` pointing at nothing, and the guided
+     * scenes' listen-back (js/scenes/guided.js findTake) loaded it.
+     */
+    dropRecording(url) {
+      URL.revokeObjectURL(url);
+      if (this.recUrl !== url) return;
+      this.recUrl = null;
+      this.recBlob = null;
+    }
+
     async _startRecorder() {
       const chunks = [];
       this.recChunks = chunks;

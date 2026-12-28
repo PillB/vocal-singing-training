@@ -2,7 +2,7 @@
  * Run by hand via ./wrangler.sh; tests/node/deploy-main.test.mjs exercises it.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync, realpathSync } from "node:fs";
 import { resolve, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -293,6 +293,9 @@ export async function main(argv = process.argv.slice(2), repository = ROOT) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Node names a module by its real path, so the path it was started with is compared as a real path
+// too: through a folder link (macOS's temp folder /var is one, to /private/var) the tool otherwise
+// exited at once, printing nothing and deploying nothing (2026-12-25).
+if (process.argv[1] && realpathSync(resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
   main().catch((error) => { console.error("Deployment stopped: " + error.message + "\nCheck the private rollback receipt before any retry. No automatic retry or rollback was attempted."); process.exitCode = 1; });
 }

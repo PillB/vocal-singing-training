@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, cpSync, rmSync, readdirSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, cpSync, rmSync, readdirSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { validateTarget, verifyIdentity, verifyResources, verifySigning, verifyHealth, verifySource, verifyEndpoint, verifyBookmark, verifyRoutes, parseJson } from "../../workers/entitlements/scripts/deploy-main.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -50,6 +50,25 @@ test("the Worker's own address is one custom domain under the site's domain, nev
     ["none at all", []]
   ]) assert.throws(() => verifyRoutes({ vars, routes }), /custom domain under the site's own domain/, label);
   assert.throws(() => verifyRoutes({ vars: {}, routes: [{ pattern: "api.arialto.com", custom_domain: true }] }), /custom domain/, "no site to compare with");
+});
+
+// macOS's temp folder /var/folders is a link to /private/var/folders. vt-redeploy.sh checks main out
+// there, and on 2026-12-25 the tool, started through the link, exited at once with nothing done.
+test("the tool runs when started through a folder link, and does not run when another module imports it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "deploy-main-link-"));
+  try {
+    symlinkSync(fileURLToPath(new URL("../..", import.meta.url)), join(dir, "repo"), "dir");
+    const linked = join(dir, "repo", "workers/entitlements/scripts/deploy-main.mjs");
+    const run = (args) => spawnSync(process.execPath, args, { encoding: "utf8", timeout: 30000 });
+    const started = run([linked, "--help"]);
+    assert.equal(started.status, 0, started.stderr);
+    assert.match(started.stdout, /^\.\/wrangler\.sh \[--plan\|--deploy\]/, "started through the link, the tool must run");
+    // The redeploy's token check imports it for parseJson: an import must never start a deploy.
+    writeFileSync(join(dir, "importer.mjs"), `await import(${JSON.stringify(pathToFileURL(linked).href)});\nconsole.log("imported");\n`);
+    const imported = run([join(dir, "importer.mjs"), "--help"]);
+    assert.equal(imported.status, 0, imported.stderr);
+    assert.equal(imported.stdout, "imported\n", "imported, the tool must not run");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("the live Worker must name the very commit deployed, and a missing stamp is never a match", () => {

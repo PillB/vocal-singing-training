@@ -118,6 +118,14 @@ Python 3.11+ parses TOML; Node 22+, git, tar and pinned Wrangler 4.144.0 are nee
    version, probe and browser run URLs. A new destination needs a separately
    reviewed frontend URL/JWK change and cache-version bump.
 
+The tool may be started through a folder link: macOS's temp folder
+`/var/folders` is one, to `/private/var/folders`, and the operator's
+`vt-redeploy.sh` checks main out there. Until 2026-12-25 the tool, started that
+way, exited at once with nothing printed and nothing deployed, because Node
+names a module by its real path; it now compares real paths
+(`tests/node/deploy-main.test.mjs`, mutants OP58 and OP59 in the ops set; an
+import, such as the redeploy's token check, still never starts it).
+
 The wrapper rejects inherited Wrangler environment/name/API overrides and new
 unsupported main resource shapes. It records the before and actual after
 version IDs and verifies the new version's source-SHA message annotation.

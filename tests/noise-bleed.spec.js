@@ -708,7 +708,11 @@ test.describe("iPhone: can you hear the piano?", () => {
       await expect(card).toBeHidden();
       await expect(note).toBeVisible();
       await expect(note).toHaveAttribute("data-kind", "bleed");
-      expect(await stopFree(page), "Stop under the room's note").toBe(true);
+      expect(await stopFree(page), "Stop under the room's note, folded").toBe(true);
+      // The note starts folded (docs/80): it is the open card that can reach Stop (NGU10 survived the folded one)
+      await page.locator("#btn-bleed-more").click();
+      await expect(page.locator("#bleed-text")).toBeVisible();
+      expect(await stopFree(page), "Stop under the room's note, open").toBe(true);
       await noteWaitsUnderSoundBanner(page, note);
     });
   }

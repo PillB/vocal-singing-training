@@ -360,6 +360,43 @@ test.describe("stage-relief: Detener stays on the page during a take", () => {
     expect(during.buttonTappable, "a tap at Detener's centre reaches it").toBe(true);
   });
 
+  // The same wrong behaviour where only this rule can answer it. The stage's floor leaves 60 px of lanes, so where
+  // Detener is under the page the song's cue also yields to the lanes (relieveLanes, docs/80), wherever the scroll is:
+  // the test above holds the outcome and no longer tells the two rules apart (PH20 survived it, 30 December). A class
+  // lesson has no fixed sentence to give, so its strip gives way for Detener or not at all. The panel has a height of
+  // its own here, 24 px more during the take, so what arrives does not depend on the font or on the lesson's words.
+  test("a class lesson started with the page scrolled a little: its strip gives way all the same, and at the top Detener is on the page", async ({ page }) => {
+    test.setTimeout(LESSON_MS);
+    await page.setViewportSize({ width: 375, height: 900 });
+    await ready(page, "es");
+    const panel = "box-sizing: border-box !important; min-height: 0 !important; max-height: none !important; overflow: hidden !important;";
+    await page.addStyleTag({
+      content:
+        "#pitch-game-hud { flex-basis: 100%; }" +
+        `.stage-coach .cls-panel { height: 220px !important; ${panel} }` +
+        "body.practice-live .stage-coach .cls-panel { height: 244px !important; }"
+    });
+    await open(page, "s32-chord-hold");
+    await tightestPage(page, 375);
+    const atTop = await facts(page);
+    await page.evaluate(() => window.scrollTo(0, 200));
+    await settle(page);
+    const scrolled = await facts(page);
+    expect(atTop.button.bottom - scrolled.button.bottom, "the premise: the scroll lifted Empezar by more than the strip will grow").toBeGreaterThanOrEqual(40);
+    expect(reachable(scrolled), "Empezar can be pressed where the scroll has put it").toBe(true);
+    await startTake(page);
+    await expect.poll(async () => (await facts(page)).relief, { message: "the strip gave way", timeout: 4000 }).toBe("strip");
+    expect((await facts(page)).scrollY, "the page is still scrolled during the take").toBeGreaterThan(0);
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await settle(page);
+    const during = await facts(page);
+    expect(during.scrollY).toBe(0);
+    expect(during.relief, "the strip still gives way").toBe("strip");
+    expect(during.button.bottom, "Detener ends on the page").toBeLessThanOrEqual(during.vh - 2);
+    expect(during.buttonTappable, "a tap at Detener's centre reaches it").toBe(true);
+  });
+
   // Wrong behaviour: the relief is decided against a pinch-zoomed viewport. Zoomed in to twice the size
   // a reader sees half the page, Detener is outside that half, and the sentence they zoomed in on is
   // taken away. No layout can serve a zoomed viewport; the page is judged as it is unzoomed.

@@ -69,6 +69,15 @@ function settle(page) {
   );
 }
 
+/**
+ * The page scrolled to `top` and at rest. The app scrolls smoothly (css: html, scroll-behavior), so a plain scrollTo
+ * is still on its way when settle() ends: on CI the page was read 2 px short of its top.
+ */
+async function scrollPage(page, top) {
+  await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), top);
+  await settle(page);
+}
+
 async function open(page, id) {
   const known = await page.evaluate(
     (x) => [...(window.VT_EXERCISES.vocal || []), ...(window.VT_EXERCISES.singing || [])].some((e) => e.id === x),
@@ -342,8 +351,7 @@ test.describe("stage-relief: Detener stays on the page during a take", () => {
     await tightestPage(page, 375);
     const atTop = await facts(page);
     // Far enough to lift Empezar by more than the row that is coming (the stage sticks for the first px)
-    await page.evaluate(() => window.scrollTo(0, 200));
-    await settle(page);
+    await scrollPage(page, 200);
     const scrolled = await facts(page);
     expect(atTop.button.bottom - scrolled.button.bottom, "the premise: the scroll lifted Empezar well clear of the page's edge").toBeGreaterThanOrEqual(40);
     expect(reachable(scrolled), "Empezar can be pressed where the scroll has put it").toBe(true);
@@ -351,8 +359,7 @@ test.describe("stage-relief: Detener stays on the page during a take", () => {
     // Still scrolled, by a little less: the browser holds what is in view where it was when the cue above it goes.
     expect((await facts(page)).scrollY, "the page is still scrolled during the take").toBeGreaterThan(60);
 
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await settle(page);
+    await scrollPage(page, 0);
     const during = await facts(page);
     expect(during.scrollY).toBe(0);
     expect(during.relief, "the cue yielded").toBe("cue");
@@ -379,8 +386,7 @@ test.describe("stage-relief: Detener stays on the page during a take", () => {
     await open(page, "s32-chord-hold");
     await tightestPage(page, 375);
     const atTop = await facts(page);
-    await page.evaluate(() => window.scrollTo(0, 200));
-    await settle(page);
+    await scrollPage(page, 200);
     const scrolled = await facts(page);
     expect(atTop.button.bottom - scrolled.button.bottom, "the premise: the scroll lifted Empezar by more than the strip will grow").toBeGreaterThanOrEqual(40);
     expect(reachable(scrolled), "Empezar can be pressed where the scroll has put it").toBe(true);
@@ -388,8 +394,7 @@ test.describe("stage-relief: Detener stays on the page during a take", () => {
     await expect.poll(async () => (await facts(page)).relief, { message: "the strip gave way", timeout: 4000 }).toBe("strip");
     expect((await facts(page)).scrollY, "the page is still scrolled during the take").toBeGreaterThan(0);
 
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await settle(page);
+    await scrollPage(page, 0);
     const during = await facts(page);
     expect(during.scrollY).toBe(0);
     expect(during.relief, "the strip still gives way").toBe("strip");

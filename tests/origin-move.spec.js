@@ -214,6 +214,9 @@ test("MV7 the notice shows at the new address to a browser from the old one or w
   const context = await browserWith(browser);
   const page = await openNew(context, "");
   await expect(page.locator("#move-offer")).toBeVisible();
+  // Nothing says this browser was ever at the old address: the question and its buttons, and no claim that practice is there
+  await expect(page.locator("#move-offer .keep-progress-why")).toBeHidden();
+  await expect(page.locator("#btn-move-bring")).toBeVisible();
   await page.evaluate(() => window.VTStorage.saveExerciseResult("siren", { score: 80, metrics: {}, notes: "", durationSec: 5 }));
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !!window.VTMove);
@@ -222,6 +225,7 @@ test("MV7 the notice shows at the new address to a browser from the old one or w
   await page.goto(`${NEW}/?from=old`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !!window.VTMove);
   await expect(page.locator("#move-offer")).toBeVisible();
+  await expect(page.locator("#move-offer .keep-progress-why")).toBeVisible();
   // Not now keeps it away
   await page.locator("#btn-move-later").click();
   await expect(page.locator("#move-offer")).toBeHidden();

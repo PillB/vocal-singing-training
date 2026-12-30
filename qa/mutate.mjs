@@ -8,7 +8,7 @@
  *
  *   node qa/mutate.mjs            # every Node set (DEFAULT_SETS); CI runs them in the contracts job and node-mutation
  *   node qa/mutate.mjs audio      # one set
- *   node qa/mutate.mjs stage a11y flows regress regress-ui boot billing account checkout checkout-retry checkout-rails checkout-claims held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder voicefinder-tail phones firstrun lessonsui lessonsui-2 lessonsui-3 lessonsui-4 lessonsui-5 lessonsui-6 lessonsui-7 lessonevents libro billing-tail learner-tail lessonsui-kit-tail adminpage noiseui pitchcheckui # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
+ *   node qa/mutate.mjs stage a11y flows regress regress-ui boot billing account checkout checkout-retry checkout-rails checkout-claims held pricing opening lapsed links scoring controls audit toast designs splits syncing inject learner authwall promises promises-time-2 promises-time-3 promises-voice promises-account-ads lang pathui curriculumui voicefinder voicefinder-tail phones firstrun lessonsui lessonsui-2 lessonsui-3 lessonsui-4 lessonsui-5 lessonsui-6 lessonsui-7 lessonevents libro billing-tail learner-tail lessonsui-kit-tail adminpage noiseui pitchcheckui walkthrough # browser sets: need Playwright's Chromium; the same list as CI's mutation matrix (tests/node/mutation-matrix.test.mjs holds the two together)
  *
  * Exit code 1 when any mutant survives, an anchor no longer matches (so a
  * refactor that moves the code cannot silently retire its mutant), or the
@@ -30,6 +30,7 @@ import { parse } from "espree";
 import { PAGES } from "./asset-versions.mjs";
 // The pitch check's own sets, kept in a file of their own (qa/mutants/pitch-check.mjs)
 import { PITCH_CHECK_MUTANTS } from "./mutants/pitch-check.mjs";
+import { WALKTHROUGH_MUTANTS } from "./mutants/walkthrough.mjs";
 // The class-2 lessons (js/modes/) keep their mutants beside each other, one file per mode.
 import * as LESSON_0 from "./mutants/class-kit.mjs";
 import * as LESSON_1 from "./mutants/class-scale.mjs";
@@ -358,6 +359,7 @@ const ARMS_EVAL = [
 
 export const MUTANTS = {
   ...PITCH_CHECK_MUTANTS,
+  ...WALKTHROUGH_MUTANTS,
   coaching: [
     ["VC1 the breath mode silently adds 2s when hold is omitted", "js/practice-modes.js", "this.state.holdSec = p.hold != null ? p.hold : 0;", "this.state.holdSec = p.hold != null ? p.hold : 2;"],
     ["VC2 the exercise prescribes a 2s breath hold", "js/practice-profiles.js", "pattern: { in: 4, hold: 0, out: 6 },", "pattern: { in: 4, hold: 2, out: 6 },"],
@@ -692,6 +694,7 @@ export const MUTANTS = {
     ["OP37 the production site may be framed by any other site", "qa/build-cloudflare-site.mjs", "\"  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'\",", "\"  Content-Security-Policy: base-uri 'self'; object-src 'none'\",", "tests/node/cloudflare-site.test.mjs", "production package"],
     ["OP38 a rehearsal on the real domain is open to search engines", "qa/build-cloudflare-site.mjs", "if (rehearsal) all.push(\"  X-Robots-Tag: noindex, nofollow\");", "", "tests/node/cloudflare-site.test.mjs", "rehearsal"],
     ["OP39 a preview link (og:url, og:image) naming the old address is published: shared links preview the old site", "qa/build-cloudflare-site.mjs", ", [/<meta\\b[^>]*>/gi, /\\sproperty=[\"']og:(?:url|image)[\"']/i, /\\scontent=[\"']([^\"']+)[\"']/i]];", "];", "tests/node/cloudflare-site.test.mjs", "production refuses"],
+    ["OP60 an address that does not exist answers the browser's blank error page", "qa/build-cloudflare-site.mjs", 'not_found_handling: "404-page"', 'not_found_handling: "none"', "tests/node/cloudflare-site.test.mjs", "production package"],
     // The cutover (docs/55, "After the move"): the old address's publication, the server's own domain, the noise filter.
     ["OP40 the old address publishes the whole app again after the move", ".github/workflows/deploy.yml", "          path: ${{ runner.temp }}/moved-site\n", "          path: .\n", "tests/node/pages-deploy.test.mjs", "forwarding site"],
     ["OP41 the live check compares the old address with the app it no longer serves", ".github/workflows/live-pages.yml", "          node tests/helpers/live-release.mjs \"$RUNNER_TEMP/moved-site\" \"$LIVE_URL\"\n", "          node tests/helpers/live-release.mjs\n", "tests/node/pages-deploy.test.mjs", "forwarding site"],
@@ -4391,7 +4394,7 @@ export const MUTANTS = {
     ["PH16 a take stopped early is not fitted again: the cue it gave up stays hidden", "js/app.js", "      if (wasLive) leaveLivePractice();\n", "", "gains a row at Empezar, Spanish"],
     ["PH5 the cue is dropped during every take, also where the take fits with it", "js/app.js", "    return Math.max(0, restBottom - (screen.bottom - 2));", "    return Math.max(0, restBottom);", "a take that fits keeps its cue"],
     ["PH6 the cue is dropped to lift Empezar too, before anyone has read it", "js/app.js", "    const stop = document.getElementById(\"btn-practice-stop\");\n    if (!stop || stop.hidden) return 0;\n    const b = stop.getBoundingClientRect();\n    if (b.height < 1) return 0;", "    const live = document.getElementById(\"btn-practice-stop\");\n    const stop = live && !live.hidden ? live : document.getElementById(\"btn-practice-start\");\n    if (!stop || stop.hidden) return 0;\n    const b = stop.getBoundingClientRect();\n    if (b.height < 1) return 0;", "before a take nothing yields"],
-    ["PH20 Detener is judged where the scroll has put it: a take started with the page scrolled a little gets no relief, and at the top Detener is under the page", "js/app.js", "const restBottom = stageRestTop(stage, screen.vh) + (b.bottom - stage.getBoundingClientRect().top);", "const restBottom = b.bottom;", "scrolled a little"],
+    ["PH20 Detener is judged where the scroll has put it: a take started with the page scrolled a little gets no relief, and at the top Detener is under the page", "js/app.js", "const restBottom = stageRestTop(stage, screen.vh) + (b.bottom - stage.getBoundingClientRect().top);", "const restBottom = b.bottom;", "lesson started with the page scrolled a little"],
     ["PH21 the relief is decided against a pinch-zoomed viewport: the sentence a reader zoomed in on is taken away", "js/app.js", "const zoom = vv && vv.scale > 1.01 ? vv.scale : 1;", "const zoom = 1;", "pinch-zooms"],
     ["PH19 only the fit at Empezar looks: a row that arrives in the middle of a take (a longer chord, a bigger score) takes Detener under the page", "js/app.js", "        if (reliefDueMidTake()) {\n          fitHighwayToViewport();\n          return;\n        }\n", "", "in the middle of a take"],
     ["PH7 on its side a picture starts under the status corner again: cut, on opening and during a take", "css/exercise-viz.css", "    top: var(--pic-t, var(--rail-t, 10%));\n", "", "on opening, Pixel 5|first half"],
@@ -4408,7 +4411,7 @@ export const MUTANTS = {
     // A class lesson's strip gives way during a take (CI, 2c6ab6e: chord hold at 375x629 in DejaVu Sans).
     ["PH22 a class lesson's strip never gives way: Detener ends under the page when the strip grows at Empezar", "js/app.js", "    return relieveLessonStrip(stage);\n", "    return false;\n", "class lesson's strip that grows"],
     ["PH23 a strip that gives way is capped but not scrollable: the cue under the cap cannot be reached", "css/scenes/class.css", "  max-height: var(--coach-relief, none);\n  overflow-y: auto;", "  max-height: var(--coach-relief, none);\n  overflow-y: hidden;", "class lesson's strip that grows"],
-    ["PH24 the strip gives way where nothing is under the page: on a tall page the lesson's words scroll for no reason", "js/app.js", "    if (!stopUnderPage(stage)) return false;\n    if (cueOnStage()) {", "    if (cueOnStage()) {", "keeps its height during a take"],
+    ["PH24 the strip gives way where nothing is under the page: on a tall page the lesson's words scroll for no reason", "js/app.js", "    if (!stopUnderPage(stage)) return relieveLanes(stage);\n    if (cueOnStage()) {", "    if (cueOnStage()) {", "keeps its height during a take"],
     ["PH25 the strip gives way by more than it is over: a fixed half of its height, so its cue scrolls out of sight on a page with room", "js/app.js", "    const cap = Math.floor(coach.getBoundingClientRect().height - stopOverhang(stage) - 1);", "    const cap = Math.floor(coach.getBoundingClientRect().height / 2);", "class lesson's strip that grows"],
   ].map(([name, file, from, to, grep]) => ({
     name,

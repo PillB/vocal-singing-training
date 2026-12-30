@@ -47,7 +47,7 @@
     <link rel="alternate" hreflang="x-default" href="https://arialto.com/" />
     <!-- The page's 16 stylesheets, minified into one by qa/build-bundles.mjs
          (qa/bundles.json): 74 KB of gzip became 32 KB, in one request. -->
-    <link rel="stylesheet" href="css/bundles/app.css?v=20c5dea0a035a747" />
+    <link rel="stylesheet" href="css/bundles/app.css?v=43fd2bf0e2aefb43" />
     <!-- Asked for here, before the first script that stops the parser
          (js/boot-head.js): Chromium's preload scanner does not look past the
          page's CSP <meta>, so whatever comes after that script was not even
@@ -64,7 +64,7 @@
     <link rel="preload" href="js/boot-head.js?v=20261207c" as="script" />
     <link rel="preload" href="js/site-version.js?v=20261113a" as="script" />
     <link rel="preload" href="js/billing-config.js?v=20261224b" as="script" />
-    <link rel="preload" href="js/bundles/core.js?v=84a5e3ad83df9015" as="script" />
+    <link rel="preload" href="js/bundles/core.js?v=785e21cfbb22d06a" as="script" />
     <script src="js/boot-head.js?v=20261207c"></script>
     <!-- In <head> and not deferred: it paints the visitor's design of the site
          before the first frame. A file, because the policy above allows no
@@ -768,6 +768,7 @@
           <button type="button" class="btn btn-primary" id="btn-open-plan" data-i18n="week.open">Abrir panel de 12 semanas</button>
         </div>
 
+        <button type="button" class="btn btn-primary btn-sm rate-jump" id="btn-rate-jump"><span data-i18n="rate.q">¿Cómo te fue?</span> <span aria-hidden="true">↓</span></button>
         <div class="card section metrics-card-collapsible collapsed" id="metrics-card">
           <div class="guide-header metrics-header">
             <div>
@@ -869,7 +870,7 @@
           <div class="value-pulse-grid" id="value-pulse-grid">
             <div class="value-stat"><strong id="vp-sessions">0</strong><span data-i18n="value.sessions">Sesiones</span></div>
             <div class="value-stat"><strong id="vp-minutes">0</strong><span data-i18n="value.minutes">Minutos</span></div>
-            <div class="value-stat" id="vp-hold-stat"><strong id="vp-hold">—</strong><span data-i18n="value.bestHold">Nota más larga</span></div>
+            <div class="value-stat" id="vp-hold-stat"><strong id="vp-hold">—</strong><span data-i18n="value.bestHold">Sonido seguido más largo</span></div>
             <div class="value-stat"><strong id="vp-ex">0</strong><span data-i18n="value.exercises">Ejercicios</span></div>
           </div>
           <p class="value-insights muted" id="value-insights" hidden></p>
@@ -1504,14 +1505,14 @@
          absent gate as permission. -->
     <script>window.VT_REGION_REQUIRED = true;</script>
     <script src="js/billing-config.js?v=20261224b"></script>
-    <script src="js/bundles/core.js?v=84a5e3ad83df9015"></script>
+    <script src="js/bundles/core.js?v=785e21cfbb22d06a"></script>
     <!-- The exercise runtime (the modes, their scenes and the pitch
          visualizer): never run by the parser. js/runtime-loader.js fetches it
          once the app is ready, or as soon as an exercise is opened. -->
-    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=f9da21fbf872ca39"></script></template>
+    <template id="vt-lazy-practice"><script src="js/bundles/practice.js?v=13f5e03e0f912123"></script></template>
     <!-- The report dialog (js/reports.js), opened by few visits: never run by
          the parser. js/report-entry.js fetches it after the exercise runtime,
          or as soon as a report control is pressed. -->
-    <template id="vt-lazy-reports"><script src="js/bundles/reports.js?v=4de28529fba8b3f1"></script></template>
+    <template id="vt-lazy-reports"><script src="js/bundles/reports.js?v=b7472aaecf21d7ef"></script></template>
   </body>
 </html>

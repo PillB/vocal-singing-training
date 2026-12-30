@@ -638,6 +638,8 @@
       if (b) b.disabled = true;
       const sec = Number.isFinite(ctx?.practicedSec) ? Math.max(0, ctx.practicedSec) : 0;
       const mins = Math.max(1, Math.round(sec / 60));
+      // The summary says the time as it was: 13 s read "1 min"
+      const ran = `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
       const seq = (st.rungs || []).filter((r) => r.rel != null).map((r) => Math.round(r.rel * 100));
       // Only what was measured: the minutes. Clarity and rate control are the
       // learner's own ratings.
@@ -645,10 +647,10 @@
       return {
         patches,
         summary: seq.length
-          ? L(`Escalera aprox.: ${seq.join(" → ")} % · ${mins} min`, `Ladder approx.: ${seq.join(" → ")}% · ${mins} min`)
+          ? L(`Escalera aprox.: ${seq.join(" → ")} % · ${ran}`, `Ladder approx.: ${seq.join(" → ")}% · ${ran}`)
           : K
             ? L("Sin ritmo medido todavía — lee unos segundos en voz alta", "No pace measured yet — read aloud for a few seconds")
-            : L(`${mins} min de escalera de ritmo`, `${mins} min of rate ladder`)
+            : L(`Escalera de ritmo: ${ran}`, `Rate ladder: ${ran}`)
       };
     }
   });
@@ -1148,7 +1150,7 @@
       const n = breaths.length;
       const fmt = (d) => (K ? K.fmtDb(d) : `${Math.round(d)} dB`);
       const lead = L(`${n} ${n === 1 ? "respiración" : "respiraciones"}`, `${n} ${n === 1 ? "breath" : "breaths"}`);
-      const level = L(`${even} parejas · final mediano ${fmt(med)} frente al inicio`, `${even} even · median end ${fmt(med)} against the start`);
+      const level = L(`parejas: ${even} · final mediano ${fmt(med)} frente al inicio`, `${even} even · median end ${fmt(med)} against the start`);
       // Processed input: the count of breaths stays (it is timing); their level is not shown
       const summary = n ? `${lead} · ${st.processed ? levelUnmeasured() : level}` : L("Sin respiraciones completas todavía", "No full breaths yet");
       K?.finalCaption?.(this.viz, summary);

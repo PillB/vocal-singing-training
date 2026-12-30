@@ -130,8 +130,8 @@
    "claim": "200 new visits find at least one real defect that rounds 1 and 2 did not",
    "p": 0.6,
    "resolvedBy": "qa/explore/run.mjs --seeds 401..600 on the code of round 3, each alarm judged by hand",
-   "outcome": null,
-   "observed": null
+   "outcome": 0,
+   "observed": "0 alarms in 200 visits, 8,000 actions"
   },
   {
    "id": "R3-2",
@@ -141,8 +141,8 @@
    "claim": "No visit ends with focus outside an open dialog",
    "p": 0.8,
    "resolvedBy": "qa/explore/run.mjs --seeds 401..600 on the code of round 3, each alarm judged by hand",
-   "outcome": null,
-   "observed": null
+   "outcome": 1,
+   "observed": "0 alarms"
   },
   {
    "id": "R3-3",
@@ -152,8 +152,8 @@
    "claim": "The explorer finds an uncaught JavaScript exception",
    "p": 0.12,
    "resolvedBy": "qa/explore/run.mjs --seeds 401..600 on the code of round 3, each alarm judged by hand",
-   "outcome": null,
-   "observed": null
+   "outcome": 0,
+   "observed": "0 alarms"
   },
   {
    "id": "R3-4",
@@ -164,7 +164,7 @@
    "p": 0.55,
    "resolvedBy": "qa/explore/run.mjs --seeds 401..600 on the code of round 3, each alarm judged by hand",
    "outcome": null,
-   "observed": null
+   "observed": "void: no alarm to judge"
   },
   {
    "id": "R3-5",
@@ -174,6 +174,50 @@
    "claim": "One exercise done with the keyboard alone, start to saved rating, shows at least one defect",
    "p": 0.6,
    "resolvedBy": "the hand area of round 3 (docs/79 section 5, area 1)",
+   "outcome": 1,
+   "observed": "after Stop the question was off the screen (docs/80)"
+  },
+  {
+   "id": "R4-1",
+   "round": 4,
+   "registered": "2026-12-25T07:41Z",
+   "area": "explorer",
+   "claim": "200 new visits find at least one real defect",
+   "p": 0.25,
+   "resolvedBy": "qa/explore/run.mjs --seeds 601..800 on the code of round 4, each alarm judged by hand",
+   "outcome": 0,
+   "observed": "0 alarms in 200 visits, 8,000 actions"
+  },
+  {
+   "id": "R4-2",
+   "round": 4,
+   "registered": "2026-12-25T07:41Z",
+   "area": "explorer",
+   "claim": "The explorer finds a visit that loses a saved practice",
+   "p": 0.05,
+   "resolvedBy": "qa/explore/run.mjs --seeds 601..800 on the code of round 4, each alarm judged by hand",
+   "outcome": 0,
+   "observed": "0 alarms"
+  },
+  {
+   "id": "R4-3",
+   "round": 4,
+   "registered": "2026-12-25T07:41Z",
+   "area": "hand",
+   "claim": "A week of practice with the clock moved shows at least one defect a person would notice",
+   "p": 0.6,
+   "resolvedBy": "the hand area of round 4 (docs/79 section 5, area 2)",
+   "outcome": 1,
+   "observed": "\"Longest note\" said 19.2 s for a song with no steady note: it times any unbroken sound"
+  },
+  {
+   "id": "R4-4",
+   "round": 4,
+   "registered": "2026-12-25T07:41Z",
+   "area": "app",
+   "claim": "None of the fixes of docs/80 has come back: every test in tests/ux-walkthrough.spec.js passes on main",
+   "p": 0.93,
+   "resolvedBy": "tests/ux-walkthrough.spec.js on the main of round 4",
    "outcome": null,
    "observed": null
   }

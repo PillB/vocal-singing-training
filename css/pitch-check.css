@@ -137,6 +137,9 @@
 .pc-note {
   margin: 0 0 0.75rem;
 }
+.pc-entry {
+  margin-top: 1rem;
+}
 .pc-entry-title {
   margin: 0 0 0.35rem;
 }

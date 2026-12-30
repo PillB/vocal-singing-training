@@ -483,6 +483,8 @@
   function offer() {
     const box = byId("move-offer");
     if (!box || !shouldOffer()) return false;
+    // Nothing says this browser was at the old address (the forwarder does): one line and its buttons, no claim
+    box.classList.toggle("is-guess", !cameFromOld());
     box.hidden = false;
     return true;
   }

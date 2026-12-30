@@ -3267,3 +3267,28 @@ Branch `claude/project-thread-opu9si`, from main `31c59541`. Full record: [docs/
 | Red team | Done: hostile input order and state races (400 random visits), accessibility of focus, calibration arithmetic, privacy (no request leaves the machine). Not done as separate passes: a fresh reviewer, WebKit by hand. |
 | Aesthetic passes | The focus ring on a dialog was measured, not judged by eye in every theme. The other three passes were not done: no layout, colour or copy changed. |
 | Not verified | Safari and Firefox here (CI runs WebKit), real phones, sign-in and payment, real voices. |
+
+## 2026-12-25 — Using the live app by hand: covered clocks, a question off the screen, a blank error page
+
+Branch `claude/project-thread-opu9si`, on top of the row above. Full record: [docs/80](80-UX-WALKTHROUGH.md). Not deployed.
+
+| Field | Entry |
+| --- | --- |
+| Screen / mode | Every looped exercise in turns; every pictured exercise after Stop; lanes on a 360 x 640 phone; layout menu; Historial; account dialog; the old-address card; unknown addresses. |
+| Evidence | Live site at main `31c59541`, three screen sizes, a real tenor's recording as the microphone, a picture of all 60 exercises running. |
+| Actual / expected, root cause | docs/80 section 2, one row per cause. |
+| Rejected routes | Bringing the answers up over the review after Stop (the review is what they are answered from, and tests hold it whole). `Cache-Control: no-transform` against the injected analytics script (it also turns off compression at the edge). Naming notes inside `updatePitchStatsLabel` (a legacy function over the complexity ceiling: the names are changed before they reach it). |
+| Trade-offs | docs/80 section 3. |
+| Tests | `tests/ux-walkthrough.spec.js`, `tests/node/ux-walkthrough.test.mjs`, one more in `noise-bleed.spec.js`; MV7, the readout tests and the production package test extended. |
+| Negative controls | WALK1 to WALK13 (`qa/mutants/walkthrough.mjs`, a CI set of its own), OP60. |
+| Red team | Hostile input (damaged and refused storage), state and races (reload, Back, two tabs, offline, lost microphone; random visits, docs/79 round 3), keyboard and occlusion. Not done as separate passes: numbers, a fresh reviewer. |
+| Aesthetic passes | Looked at: desktop, phone, small phone, both languages. High zoom only as 200 % text on one exercise. |
+| Not verified | Real phones, Safari by hand, everything after Google sign-in, payment. |
+
+**2026-12-28, round 4 of the loop.** "Longest note" timed any unbroken sound; the label now says so (docs/79 section 4, item 7). Guard: `tests/node/marketing-copy.test.mjs` with its control. Not deployed.
+
+**2026-12-30, two planted defects that this branch hid.** CI's `mutation (phones)` (run 52326359697, attempt 2, `098d33f8`) let PH20 live: Detener judged where the scroll has put it. Root cause: the cue now also yields under 100 px of lanes, and where Detener is under the page the stage is at its floor, 60 px of lanes, so in a pitch exercise both rules give the same answer and the song test cannot tell which one spoke. The app is right on both; the test had lost its negative control. Expected 25 of 25 killed, observed 24. Rejected: dropping PH20 (the rule still decides alone for the six class lessons, which have no fixed sentence), and a song page with 100 px of lanes and Detener under it (the floor makes that impossible). Now a class lesson started with the page scrolled a little carries PH20. Shared path checked by reading: PH1 to PH6, PH19 and PH21 to PH25 were killed in the same run. Not run on this machine, which has no browser: CI decides.
+
+The same run let NGU10 live in `mutation (noiseui)`: an open card with no height limit reaches the bottom rail, where Stop is. Root cause: the room's note now starts folded, and the test looked at Stop with the note folded only. Expected 22 of 22 killed, observed 21. The test now looks at Stop folded and open. Shared cause of both: a change of what a screen shows first leaves older tests passing without the state they were written for. Searched for others: every test that waits for `#bleed-note` and then judges the open card; "the note says the loop is in turns" and "Comprobar de nuevo" had been changed with the branch, this one had not.
+
+The first version of the PH20 test was red on the correct code (run 52846659633, `708e340b`: the page read at 2 px, expected 0). Its strip had given way as expected. Root cause: the app scrolls smoothly, and the test read the page before the scroll had ended. The song test beside it had the same race and had not lost it yet; both now scroll at once (`scrollPage`).

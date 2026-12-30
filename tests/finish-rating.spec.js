@@ -1143,7 +1143,7 @@ test.describe("30 s más after a rating", () => {
     await expect(page.locator("#rate-time"), "not the saved take's time against the new clock").toBeHidden();
     await expect(page.locator("#rate-note")).toHaveText("Cuando termines, toca cómo te fue.");
     await page.locator('.rate-btn[data-feel="ok"]').click();
-    await expect(page.locator("#rate-note"), "the new take's 15 s, not Empezar again").toHaveText("Practica 15 s más para guardar esta toma.");
+    await expect(page.locator("#rate-note"), "the new take's 15 s, not Empezar again").toHaveText("Faltan 15 s para que cuente como práctica: sigue un poco más.");
     await page.evaluate(() => window.__releaseMic());
     await expect.poll(() => live(page)).toBe(true);
     await thirtySecondsOnTheClock(page);

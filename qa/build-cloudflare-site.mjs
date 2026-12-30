@@ -127,6 +127,8 @@ export function buildCloudflareSite(root, sha, output, options = {}) {
 // The landing pages and their preview pictures: GitHub Pages serves every committed file, so links to them work
 // there; here a file is served only if it is listed.
 export const LANDINGS = ["voz/index.html", "voice/index.html"];
+// What any other address answers, with a 404 status: without it the browser showed its own blank error page.
+const NOT_FOUND = "404.html";
 const LANDING_IMAGES = ["voz/og.png", "voice/og.png"];
 const ORIGIN = /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 // Absolute links a page gives about itself, where search engines and link previews send people: canonical and
@@ -209,6 +211,7 @@ export function buildProductionSite(root, sha, output, options) {
     checkPage(html, page, opts);
     files.set(page, html);
   }
+  files.set(NOT_FOUND, blob(root, sha, NOT_FOUND));
   files.set(DATA, blob(root, sha, DATA));
   // As committed, so the deployed bytes can be checked against it (tests/helpers/live-release.mjs)
   files.set("qa/asset-manifest.json", blob(root, sha, "qa/asset-manifest.json"));
@@ -219,7 +222,7 @@ export function buildProductionSite(root, sha, output, options) {
   files.set("robots.txt", productionRobots(opts));
   files.set("_headers", productionHeaders(sha, opts.rehearsal));
   const host = new URL(opts.site).host;
-  writeRelease(output, files, { name: opts.name, compatibility_date: "2026-11-26", workers_dev: false, preview_urls: false, routes: [{ pattern: host, custom_domain: true }], assets: { directory: "./public", html_handling: "auto-trailing-slash", not_found_handling: "none" } });
+  writeRelease(output, files, { name: opts.name, compatibility_date: "2026-11-26", workers_dev: false, preview_urls: false, routes: [{ pattern: host, custom_domain: true }], assets: { directory: "./public", html_handling: "auto-trailing-slash", not_found_handling: "404-page" } });
   return { sourceSha: sha, mode, files: files.size, assets: Object.keys(manifest).length };
 }
 

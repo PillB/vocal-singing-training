@@ -37,6 +37,10 @@
   background-size: 0.3rem 0.3rem;
   background-repeat: no-repeat;
 }
+/* The body step: styles.css sets every .select-inline's padding on a phone, and the arrow drawn here stood on the word */
+body:not(.view-exercise) .site-version-select {
+  padding: 0.4rem 2rem 0.4rem 0.65rem;
+}
 @media (forced-colors: active) {
   .site-version-select {
     -webkit-appearance: auto;

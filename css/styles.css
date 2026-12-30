@@ -4424,7 +4424,9 @@ body.account-open {
 
 /* Google draws its own button here; the slot just centres whatever size it
    picks and reserves no height when the script is blocked. */
+/* Google's frame is a light document: inside this dark page the browser painted it an opaque white box around the button */
 .account-google {
+  color-scheme: light;
   display: flex;
   justify-content: center;
   margin-bottom: 0.55rem;
@@ -7589,6 +7591,20 @@ body .app-header {
 body:has(#session-banner.visible) #structured-progress {
   display: none;
 }
+/* After Stop, while a picture's review holds the screen and the answers wait below it (js syncRateJump) */
+.rate-jump {
+  display: none;
+  position: fixed;
+  left: 50%;
+  bottom: max(0.75rem, var(--safe-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 46;
+  min-height: var(--min-tap);
+  box-shadow: var(--shadow);
+}
+#view-exercise:has(.mode-panel.has-viz.is-replay):has(#metrics-card:not(.collapsed)):not(:has(.rate-row [aria-pressed="true"])) .rate-jump.is-due {
+  display: inline-flex;
+}
 /* A toast that points at the banner ("reanuda desde el aviso superior") sits
    under it, not on top of the buttons it names. */
 body:has(#session-banner.visible):not(.view-exercise) .toast.show {
@@ -8431,6 +8447,10 @@ body.view-exercise .highway-stage {
 /* The move offer (js/origin-move.js): the same card, marked as news rather than a warning */
 .move-offer {
   border-left-color: var(--accent);
+}
+/* Shown to anyone new at the address in case they came from the old one: a question and its two buttons */
+.move-offer.is-guess :is(.keep-progress-why, .keep-progress-note) {
+  display: none;
 }
 .move-offer-status {
   margin: 0;

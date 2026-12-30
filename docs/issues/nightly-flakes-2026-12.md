@@ -1398,6 +1398,9 @@ band {low null, high 65.0}. This time the quiet low note was the one not measure
   frame-less gap of any length when the note on both sides is the same, counting only the heard time towards the
   second, would answer it. docs/66's replay has no frame-less gaps, so its pinned results would not move, but it is
   a product rule and needs the finder's review.
+  - Answered on 2026-12-25 (Pablo's go-ahead): the finder carries a held note across a stall of up to 1 s, not of
+    any length, and counts only the time heard; a held note a stall left unmeasured says the device paused. docs/66
+    §6 and §13 ("Slow-phone round"), release ledger 2026-12-25.
 - Shared paths: tests/helpers/voice-type-voices.cjs (default unchanged) and tests/voice-finder.spec.js.
 - Simulated drift: a runner that stalls for up to about 1 s in a held note now changes nothing. A longer stall
   still splits the note, and the test still fails naming "insufficient", not passing. The flake target

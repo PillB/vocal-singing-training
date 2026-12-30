@@ -37,11 +37,12 @@ const VOICES = fs.readFileSync(path.join(__dirname, "helpers", "voice-type-voice
 const STEPS = ["speak", "glide", "low", "high", "song"];
 /**
  * How long the page's singer holds the low and high notes in a take that must be measured. The take plays in real
- * time, and the finder ends a note where the page drew no frame for more than 0.4 s (MAX_DROP in js/voice-type.js):
- * on main 9b9c85e (run 50426688260) a stall of about 0.45 s cut the helper's 1.5 s low note into two halves of
- * about 0.5 s, under the 1 s a held note needs. Held 3 s, a stall of up to about 1 s anywhere in the note leaves a
- * second whole (nightly ledger, section 30). The 1.5 s note stays where a split is the subject (the fan at 5 and
- * 0 dB) and in the Node tests, which replay frames at a fixed rate.
+ * time. On main 9b9c85e (run 50426688260) a stall of about 0.45 s cut the helper's 1.5 s low note into two halves of
+ * about 0.5 s, under the 1 s a held note needs (nightly ledger, section 30). The finder now carries a note across a
+ * stall of up to 1 s and counts only the time heard (MAX_BRIDGE in js/voice-type.js; the stall tests at the end of
+ * this file), so a 1.5 s note survives a 0.45 s stall with about 1.05 s heard. Held 3 s, a stall anywhere in the note
+ * still leaves well over a second heard. The 1.5 s note stays where a split is the subject (the fan at 5 and 0 dB)
+ * and in the Node tests, which replay frames at a fixed rate.
  */
 const HELD_SEC = 3;
 
@@ -92,6 +93,7 @@ async function boot(page, o = {}) {
         out = ac.createMediaStreamDestination();
         return out.stream;
       };
+      let sungAt = 0;
       /**
        * Sing one step of a singer from tests/helpers/voice-type-voices.cjs, a held note held `hold` s (the
        * helper's 1.5 when not given); returns its length in seconds.
@@ -108,8 +110,25 @@ async function boot(page, o = {}) {
         src.buffer = buf;
         src.connect(out);
         src.start();
+        sungAt = performance.now();
         return spec.sec;
       };
+      /**
+       * A phone that stalls: the page's main thread is held `ms` from `atSec` into the take __sing last started, so
+       * no frame is drawn while the singer's sound goes on. Resolves with when the stall began and ended, in seconds
+       * into the take by the page's own clock, for the test to check it fell where it was meant to.
+       */
+      window.__stall = (atSec, ms) =>
+        new Promise((resolve) => {
+          const run = () => {
+            const from = performance.now();
+            while (performance.now() - from < ms) {
+              // Nothing: the stall is the point.
+            }
+            resolve({ from: (from - sungAt) / 1000, to: (performance.now() - sungAt) / 1000 });
+          };
+          setTimeout(run, Math.max(0, atSec * 1000 - (performance.now() - sungAt)));
+        });
       let room = null;
       /** A fan running in the room, `db` under the singer's level (−30 dBFS), looped until called with null. */
       window.__room = (db) => {
@@ -1519,5 +1538,84 @@ test.describe("the anonymous counts", () => {
     const facts = page.locator("#vtype .vtype-facts");
     await expect(facts).toContainText("más amplio que al menos el 53 % de 8867 pruebas de rango hechas con otra app de móvil (2026)");
     await expect(facts).not.toContainText("primeras pruebas hechas aquí");
+  });
+});
+
+test.describe("a phone that stalls in the middle of a held note", () => {
+  test.setTimeout(90000);
+
+  /** Into the finder as an adult and on to `step`, each step before it ended with "Listo" and nothing sung. */
+  async function toStep(page, step) {
+    await boot(page);
+    await openFinder(page);
+    await answer(page, "25+", "none");
+    await page.locator('#vtype [data-vt="begin"]').click();
+    for (const s of STEPS.slice(0, STEPS.indexOf(step))) {
+      await waitPhase(page, s, "listening");
+      await page.locator('#vtype [data-vt="done"]').click();
+      await waitPhase(page, s, "done");
+      await page.locator('#vtype [data-vt="next"]').click();
+    }
+    await waitPhase(page, step, "listening");
+  }
+
+  /** Sing `step` held `hold` s and stall the page `ms` from `atSec` into the take; returns the stall as it happened. */
+  async function singWithStall(page, step, hold, atSec, ms) {
+    return page.evaluate(([s, h, at, m]) => {
+      window.__sing("baritone", s, h);
+      return window.__stall(at, m);
+    }, [step, hold, atSec, ms]);
+  }
+
+  const LOW_DONE = "Tu nota grave cómoda: La2.";
+  const HELD_NONE = "No oímos una nota sostenida un segundo.";
+  const STALLED = "Tu dispositivo se detuvo un momento mientras cantabas y nos perdimos parte de la nota.";
+
+  test("a stall of 0.8 s in the middle of the low note: the note still measures, with nothing to redo", async ({ page }) => {
+    // The baritone slides down to La2 (45) and holds it 2 s, from 1.4 to 3.4 s into the take; the page draws nothing
+    // from 2.0 to 2.8 s. Heard: about 0.6 s before the stall and 0.6 s after, 1.2 s in all. Wrong behaviour (main
+    // before this change, docs/issues/nightly-flakes-2026-12.md §30): the stall ends the note, neither piece reaches
+    // the second, and the singer hears that no held note was heard and is asked to sing it again.
+    await toStep(page, "low");
+    const stall = await singWithStall(page, "low", 2, 2.0, 800);
+    expect(stall.from, `control: the stall began inside the held note (${JSON.stringify(stall)})`).toBeGreaterThan(1.7);
+    expect(stall.to, "control: and ended before the note did, leaving under a second on either side").toBeLessThan(3.1);
+    expect(stall.to - stall.from, "control: the page drew nothing for 0.8 s").toBeGreaterThan(0.75);
+    await waitPhase(page, "low", "done", 30000);
+    await expect(page.locator("#vtype-status")).toHaveText(LOW_DONE);
+    await expect(page.locator("#vtype-now")).toHaveText("La2");
+    const first = page.locator("#vtype-step-actions button").first();
+    await expect(first).toHaveAttribute("data-vt", "next");
+    await expect(first).toBeFocused();
+  });
+
+  test("a held note a long stall left unmeasured says the device paused and puts Repeat first; an empty one asks for the note", async ({ page }) => {
+    // The control first: the low step ended with "Listo" before anything was sung. No note and no stall: the line
+    // asks for a held note, and Repeat comes first because the line asks for it again.
+    await toStep(page, "low");
+    await page.locator('#vtype [data-vt="done"]').click();
+    await waitPhase(page, "low", "done");
+    await expect(page.locator("#vtype-status")).toContainText(HELD_NONE);
+    await expect(page.locator("#vtype-status")).not.toContainText(STALLED);
+    let first = page.locator("#vtype-step-actions button").first();
+    await expect(first).toHaveAttribute("data-vt", "redo");
+    await expect(first).toHaveClass(/btn-primary/);
+    await page.locator('#vtype [data-vt="next"]').click();
+    // The high note (Fa4, 65) held 1.5 s, from 1.4 to 2.9 s, and the page drawing nothing from 1.6 to 2.8 s: 1.2 s,
+    // over the second a stall is bridged for, with about 0.3 s heard. Wrong behaviours: the line that tells the singer
+    // no held note was heard (they may have held it well, and it asks them to push); Next first under a line that
+    // asks for the note again.
+    await waitPhase(page, "high", "listening");
+    const stall = await singWithStall(page, "high", 1.5, 1.6, 1200);
+    expect(stall.from, `control: the stall began inside the held note (${JSON.stringify(stall)})`).toBeGreaterThan(1.45);
+    expect(stall.to - stall.from, "control: the page drew nothing for 1.2 s").toBeGreaterThan(1.15);
+    await waitPhase(page, "high", "done", 30000);
+    await expect(page.locator("#vtype-status")).toContainText(STALLED);
+    await expect(page.locator("#vtype-status")).not.toContainText(HELD_NONE);
+    first = page.locator("#vtype-step-actions button").first();
+    await expect(first).toHaveAttribute("data-vt", "redo");
+    await expect(first).toHaveClass(/btn-primary/);
+    await expect(first).toBeFocused();
+    await expect(page.locator('#vtype-step-actions [data-vt="next"]')).not.toHaveClass(/btn-primary/);
   });
 });

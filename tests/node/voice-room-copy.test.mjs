@@ -55,3 +55,15 @@ test("the room's three lines say the same in both languages, and the too-short s
   assert.doesNotMatch(es.insNoisy, /estimaci/);
   assert.doesNotMatch(en.insNoisy, /estimate/);
 });
+
+test("a held note a stall left unmeasured names the device's pause in both languages and asks for the note again", () => {
+  // Wrong behaviour: the line that tells the singer no held note was heard, in either language, under a take the
+  // page stalled on (js/voice-type.js stalledVoice). It asks them to hold better when the device lost the note.
+  const { es, en } = loadCopy();
+  assert.match(es.heldStalled, /dispositivo se detuvo/);
+  assert.match(en.heldStalled, /device paused/);
+  assert.match(es.heldStalled, /Repítela/);
+  assert.match(en.heldStalled, /Redo it/);
+  assert.doesNotMatch(es.heldStalled, /sostenida un segundo|quieto|sin forzar/);
+  assert.doesNotMatch(en.heldStalled, /held for a second|stay still|without forcing/);
+});

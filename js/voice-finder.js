@@ -90,6 +90,7 @@
       highBody: "Ahora sube y quédate en la nota más aguda que te salga sin forzar ni gritar. Si la voz se vuelve más ligera, vale. Sostenla un segundo.",
       highDone: "Tu nota aguda cómoda: {note}.",
       highNone: "No oímos una nota sostenida un segundo. Repite y sostenla sin forzar.",
+      heldStalled: "Tu dispositivo se detuvo un momento mientras cantabas y nos perdimos parte de la nota. Repítela, y si vuelve a pasar, cierra otras apps.",
       songTitle: "Canta «Cumpleaños feliz»",
       songBody: "En el tono que te salga natural, sin pensarlo. Con la primera estrofa basta.",
       songDone: "Tu canción se movió alrededor de {note}.",
@@ -270,6 +271,7 @@
       highBody: "Now go up and stay on the highest note that comes without forcing or shouting. If your voice turns lighter, that's fine. Hold it for a second.",
       highDone: "Your comfortable high note: {note}.",
       highNone: "We didn't hear a note held for a second. Redo it and hold it without forcing.",
+      heldStalled: "Your device paused for a moment while you sang, so we missed part of the note. Redo it, and if it happens again, close other apps.",
       songTitle: "Sing \"Happy Birthday\"",
       songBody: "In whatever key comes naturally, without thinking about it. The first verse is enough.",
       songDone: "Your song moved around {note}.",
@@ -817,8 +819,8 @@
     if (st.phase === "done") {
       const last = st.step === STEPS.length - 1;
       const next = (cls) => b("next", last ? tx("seeResult") : tx("next"), cls);
-      // Over a noisy room, the redo comes first; going on stays one press away.
-      return stepNoisy(s.id) ? `${b("redo", tx("redo"), "btn-primary")}${next()}` : `${next("btn-primary")}${b("redo", tx("redo"))}`;
+      // Over a noisy room, or when the line asks for the note again, the redo comes first; going on stays one press away.
+      return redoFirst(s.id) ? `${b("redo", tx("redo"), "btn-primary")}${next()}` : `${next("btn-primary")}${b("redo", tx("redo"))}`;
     }
     const skipNote = s.need ? `<p class="vtype-note">${esc(tx("skipNeeded"))}</p>` : "";
     // While the mic opens, Start would open it a second time and cancel the
@@ -837,8 +839,28 @@
   function heardLine(id) {
     const m = stepMeasure(id);
     if (id === "glide") return glideLine(m);
-    if (m == null) return tx(id + "None");
+    if (m == null) return tx(noneKey(id));
     return tx(id + "Done", { note: note(m) });
+  }
+
+  /**
+   * The line for a step that measured nothing. A held note the page stalled
+   * on (VT().stalledVoice) says the device paused: the singer may have held it
+   * well, and a line that tells them to hold it better asks for effort the
+   * take never lacked. A finder module from before the stall rule (a stale
+   * cache) has no stalledVoice, and the step keeps its plain line.
+   */
+  function noneKey(id) {
+    return isHeld(id) && VT().stalledVoice?.(st.frames[id] || []) ? "heldStalled" : id + "None";
+  }
+
+  function isHeld(id) {
+    return id === "low" || id === "high";
+  }
+
+  /** Whether Repeat comes first: over a noisy room, or a held note not measured, whose line asks for it again. */
+  function redoFirst(id) {
+    return stepNoisy(id) || (isHeld(id) && stepMeasure(id) == null);
   }
 
   /** Whether the step's voice stood under VT().NOISY_DB over the room; unknown is never noisy. */
@@ -1531,7 +1553,7 @@
     const line = doneLine();
     const live = $("#vtype-live");
     if (live) live.textContent = line;
-    $(`#vtype-step-actions [data-vt='${stepNoisy(STEPS[st.step].id) ? "redo" : "next"}']`)?.focus();
+    $(`#vtype-step-actions [data-vt='${redoFirst(STEPS[st.step].id) ? "redo" : "next"}']`)?.focus();
   }
 
   function redo() {
